@@ -140,6 +140,7 @@ A CLI `hashall <dir>` that walks a directory tree, hashes every file with SHA-25
 
 ## References
 
+- Applied case study: [Concurrent Keycloak lookups](../module-4-platform/10-concurrent-keycloak-lookups.md) — two levels of goroutines, a semaphore, and three race bugs caught by `-race`.
 - [A Tour of Go — Concurrency](https://go.dev/tour/concurrency/1)
 - [Go Blog: Share Memory By Communicating](https://go.dev/blog/codelab-share)
 - [Go Blog: Go Concurrency Patterns: Pipelines and cancellation](https://go.dev/blog/pipelines) — required reading

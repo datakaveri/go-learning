@@ -238,6 +238,7 @@ const sidebars: SidebarsConfig = {
         'module-4-platform/dx-common-go-tour',
         'module-4-platform/service-anatomy',
         'module-4-platform/boot-cycle-case-study',
+        'module-4-platform/concurrent-keycloak-lookups',
         'module-4-platform/standards-checklist',
         'module-4-platform/security-model',
         'module-4-platform/testing-strategy',
