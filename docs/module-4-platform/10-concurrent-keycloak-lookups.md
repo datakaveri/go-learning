@@ -1,283 +1,321 @@
 ---
 title: Case Study — Concurrent Keycloak Lookups
 sidebar_label: Case Study — Concurrent Lookups
-description: Making dx-user-go's per-row Keycloak lookups concurrent with goroutines, WaitGroups, a mutex and a semaphore — the bugs found on the way, and tuning the HTTP client underneath.
+description: How dx-user-go looks up request owners in Keycloak concurrently — goroutines at two levels, a buffered-channel semaphore, WaitGroups and a mutex.
 ---
 
 # Case study: concurrent Keycloak lookups
 
-**Status: In development.** The changes are on dx-user-go branch [`optimization`](https://github.com/datakaveri/dx-user-go/tree/optimization):
-- commit `7e20494` — Keycloak HTTP client tuning;
-- commit `cdb5f61` — concurrent `Lookup`.
+**Status: In development.** Implemented on dx-user-go branch [`optimization`](https://github.com/datakaveri/dx-user-go/tree/optimization), commit `cdb5f61`; not yet merged to `dev`.
 
-They are tested but not yet merged to `dev`.
+Before this lesson, read:
+- [Concurrency](../module-2-intermediate/concurrency)
+- [Buffered Channels and Semaphores](../module-2-intermediate/buffered-channels-semaphores)
+- [sync.WaitGroup](../module-2-intermediate/waitgroup)
 
-Read [Concurrency](../module-2-intermediate/01-concurrency.md) first. This lesson applies those tools to a real service.
+This lesson shows those three tools working together in one real function. The Keycloak HTTP client that these calls go through is configured for this load; that's covered in [Keycloak HTTP client configuration](keycloak-http-client).
 
 ## Learning goals
 
 After this lesson you can:
 
-- spot a sequential I/O loop that can safely run concurrently;
-- combine two levels of goroutines (per item, and per call inside an item), each with its own `sync.WaitGroup`;
-- bound concurrency with a buffered-channel semaphore, and explain what the bound protects;
-- recognise three concurrency bugs that compile and pass `go vet`, and catch them with `go test -race`;
-- tune an `http.Transport` from a measurement instead of a guess.
+- explain why `Lookup`'s Keycloak calls can run at the same time;
+- trace how a buffered channel acts as a semaphore that limits users in flight;
+- explain the job of the outer WaitGroup, the inner WaitGroup, and the mutex;
+- estimate the time saved and the load added.
 
-## 1. The problem
+## 1. What `Lookup` does
 
-Organisation admins see lists of requests: join requests, and provider-role requests. Each row needs the requester's **current roles** and **account state**, which live only in Keycloak (the login server).
+Organisation admins see lists of requests, such as join requests and provider-role requests. Each row needs the requester's **current roles** and **account state**, which only Keycloak (the login server) knows.
 
-`dx-user-go/internal/userfacts/userfacts.go` → `Lookup` collects them. It is called **once per page** with every user ID on that page, and loops over them. For each user it makes two Keycloak calls, to two different endpoints:
+`dx-user-go/internal/userfacts/userfacts.go` → `Lookup` gets those facts. Its callers collect every user ID on a page and call it **once**, with the whole list. For each user it makes two Keycloak calls, to two different endpoints:
+
+| Call | Keycloak endpoint | Gives |
+|---|---|---|
+| `dir.GetUser(ctx, id)` | `GET /users/{id}` | the account, including `Enabled` |
+| `dir.ListEffectiveRealmRoles(ctx, id)` | `GET /users/{id}/role-mappings/realm/composite` | the user's effective roles |
+
+Previously it made these calls one after another, one user at a time. With N users that is 2N waits in a row.
+
+### The sequential version, for reference
+
+As it was before the change (last modified in `24a4b5e`):
 
 ```go
-u, err := dir.GetUser(ctx, id)                     // GET /users/{id}
-roles, err := dir.ListEffectiveRealmRoles(ctx, id) // GET /users/{id}/role-mappings/realm/composite
+// Lookup returns the facts for each distinct user id.
+//
+// A user Keycloak cannot resolve is ABSENT from the result, and the caller
+// drops that row — the Java listing does the same ("excluding from response")
+// rather than failing a whole page because one requester's account is gone.
+func Lookup(ctx context.Context, dir Directory, userIDs []string) map[string]Facts {
+	out := make(map[string]Facts, len(userIDs))
+	tried := make(map[string]bool, len(userIDs))
+	for _, id := range userIDs {
+		if tried[id] {
+			continue
+		}
+		tried[id] = true
+		u, err := dir.GetUser(ctx, id)
+		if err != nil || u == nil {
+			continue
+		}
+		roles, err := dir.ListEffectiveRealmRoles(ctx, id)
+		if err != nil {
+			continue
+		}
+		if roles == nil {
+			roles = []string{}
+		}
+		out[id] = Facts{Roles: roles, Enabled: u.Enabled}
+	}
+	return out
+}
 ```
 
-The original loop did them one after another, one user at a time:
+Reading it top to bottom:
+- **One plain loop:** each user is handled completely before the next starts.
+- **Waiting twice per user:** `GetUser` must return before `ListEffectiveRealmRoles` is even sent.
+- **No goroutines, so no coordination:** no semaphore, WaitGroup or mutex. `out` is written only by this one goroutine.
 
-```text
-user 1:  GetUser ──wait──▶  roles ──wait──▶
-user 2:                                      GetUser ──wait──▶  roles ──wait──▶
-...
-```
+The concurrent version below keeps the same inputs, outputs and rules: duplicates are skipped through `tried`, a user whose lookup fails is left out, and `nil` roles become `[]`. What changes is that the waits overlap.
 
-With **N** users on the page that is **2N waits in a row**. A page can hold up to 100 users, so up to 200 sequential round trips to Keycloak.
+## 2. The idea
 
-## 2. What can run at the same time?
+Two things don't depend on each other:
 
-Two independent questions:
+1. **The two calls for one user.** Different endpoints, and neither needs the other's answer, so they can run at the same time.
+2. **Different users.** Looking up user 2 doesn't need user 1's result, so users can run at the same time too.
 
-1. **Inside one user:** do `GetUser` and `ListEffectiveRealmRoles` depend on each other? **No.** Different endpoints, and neither needs the other's answer. They can overlap.
-2. **Across users:** does looking up user 2 depend on user 1? **No.** They can overlap too.
-
-The two calls are not merged into one request. The roles the UI needs are the *effective* ones, including those inherited through `default-roles-*`, and the service reads them from the `composite` endpoint for exactly that reason. The comment on `UserService.Profile` (F16) records the bug that directly-assigned roles alone caused. So the saving comes from overlapping the waits, not from fewer calls.
+So there are goroutines at **two levels**: one per user, and inside each, one per call. A **limit** is needed on the first level, so one big page doesn't send hundreds of requests to Keycloak at once.
 
 ## 3. The implementation
 
-The committed version (`cdb5f61`), with comments condensed:
+As committed in `cdb5f61`:
 
 ```go
+// Lookup returns the facts for each distinct user id.
+//
+// A user Keycloak cannot resolve is ABSENT from the result, and the caller
+// drops that row — the Java listing does the same ("excluding from response")
+// rather than failing a whole page because one requester's account is gone.
 func Lookup(ctx context.Context, dir Directory, userIDs []string) map[string]Facts {
-    out := make(map[string]Facts, len(userIDs))
-    tried := make(map[string]bool, len(userIDs))
+	out := make(map[string]Facts, len(userIDs))
+	tried := make(map[string]bool, len(userIDs))
 
-    var oWG sync.WaitGroup // outer: waits for every user goroutine
-    var mu sync.Mutex      // guards out — ONE mutex, shared by all user goroutines
+	var oWG sync.WaitGroup // outer waitgroup
+	var mu sync.Mutex
 
-    // users in flight at once; each makes 2 calls, so at most 8*2 = 16 calls to Keycloak
-    max2NCallsAgainstKeycloak := 8
-    sem := make(chan struct{}, max2NCallsAgainstKeycloak)
+	// each outer goroutine executes 2 concurrent calls inside it,
+	// so for every user we have 2 calls, the outer calls themselves run parallely
+	// to protect the keycloak from flooding we are setting a hard limit so that at any given time we will have at most 8*2= 16 calls to keycloak
+	max2NCallsAgainstKeycloak := 8
 
-    for _, id := range userIDs {
-        var wg sync.WaitGroup // inner: waits for THIS user's two calls
+	sem := make(chan struct{}, max2NCallsAgainstKeycloak)
 
-        if tried[id] { // duplicates are looked up once
-            continue
-        }
-        tried[id] = true
+	for _, id := range userIDs {
+		var wg sync.WaitGroup
 
-        sem <- struct{}{} // take a slot; blocks while 8 users are in flight
-        oWG.Add(1)
+		if tried[id] {
+			continue
+		}
+		tried[id] = true
 
-        go func() {
-            defer oWG.Done()
-            defer func() { <-sem }() // give the slot back
+		sem <- struct{}{} // if it there are already 8 goroutines spinning then this would block
 
-            var u *keycloak.User
-            var guErr, lrError error
-            var roles []string
+		oWG.Add(1)
 
-            wg.Add(2)
-            go func() { defer wg.Done(); u, guErr = dir.GetUser(ctx, id) }()
-            go func() { defer wg.Done(); roles, lrError = dir.ListEffectiveRealmRoles(ctx, id) }()
-            wg.Wait() // both calls done before reading u / roles
+		go func() {
+			defer oWG.Done()
+			defer func() { <-sem }() // popout to make space for next goroutine after execution
 
-            if guErr != nil || u == nil || lrError != nil {
-                return // same rule as before: drop this user, keep the page
-            }
-            if roles == nil {
-                roles = []string{}
-            }
+			var u *keycloak.User
+			var guErr error // GetUser call's error
 
-            mu.Lock()
-            out[id] = Facts{Roles: roles, Enabled: u.Enabled}
-            mu.Unlock()
-        }()
-    }
+			var lrError error // ListEffectiveRealmRoles's error
+			var roles []string
 
-    oWG.Wait() // every user done before returning out
-    return out
+			wg.Add(2)
+
+			go func() {
+				defer wg.Done()
+				u, guErr = dir.GetUser(ctx, id)
+			}()
+
+			go func() {
+				defer wg.Done()
+				roles, lrError = dir.ListEffectiveRealmRoles(ctx, id)
+			}()
+
+			wg.Wait()
+
+			if guErr != nil || u == nil || lrError != nil {
+				return
+			}
+
+			if roles == nil {
+				roles = []string{}
+			}
+
+			mu.Lock()
+			out[id] = Facts{Roles: roles, Enabled: u.Enabled}
+			mu.Unlock()
+
+		}()
+	}
+
+	oWG.Wait()
+
+	return out
 }
 ```
 
-### Why each piece is there
+The rest of this lesson walks through it piece by piece.
 
-| Piece | Without it |
-|---|---|
-| **Inner `wg`**, declared **inside** the loop: one per user | The user goroutine would read `u` and `roles` while the two calls are still writing them. |
-| **Outer `oWG`** | `Lookup` would `return out` while user goroutines are still filling it. |
-| **`sem`**: a buffered channel used as a semaphore | A 100-user page would start 100 goroutines × 2 calls = **200 simultaneous requests** to Keycloak from one page load. |
-| **`mu`**, declared **outside** the loop: one for all | Several user goroutines would write the map at once → `fatal error: concurrent map writes`. |
-| **`tried`** with no lock | Nothing to add: it is only touched by the loop itself, never inside a goroutine. |
-
-Two smaller points:
-
-- **Capturing `id` is safe.** Since Go 1.22 each loop iteration has its own `id`, so the goroutines don't all see the last one.
-- **The semaphore is taken before the goroutine starts,** so the loop itself pauses when 8 users are in flight. No goroutine is created just to sit and wait.
-
-:::info[Naming a limit]
-`max2NCallsAgainstKeycloak` holds the number of **users** in flight (8). The number of **calls** in flight is 2 × 8 = 16. When you name a limit, name what it counts.
-:::
-
-### Why a channel semaphore, not `errgroup`?
-
-`errgroup` with `g.SetLimit(8)` does the same job in fewer lines (see the worker pool in [Concurrency](../module-2-intermediate/01-concurrency.md)). It adds two things this code does not need:
-
-- returning the first error;
-- cancelling the others on failure.
-
-`Lookup` deliberately ignores per-user errors: an unresolvable user is just dropped. Either is fine. The plain version keeps every moving part visible, which is useful while learning.
-
-On Go 1.25+, `sync.WaitGroup.Go(f)` removes the `Add`/`Done` pairs:
+## 4. The semaphore: limiting users in flight
 
 ```go
-wg.Go(func() { u, guErr = dir.GetUser(ctx, id) })
-wg.Go(func() { roles, lrError = dir.ListEffectiveRealmRoles(ctx, id) })
+max2NCallsAgainstKeycloak := 8
+
+sem := make(chan struct{}, max2NCallsAgainstKeycloak)
+```
+
+`sem` is a buffered channel with 8 slots, used as a **semaphore** (see [Buffered Channels and Semaphores](../module-2-intermediate/buffered-channels-semaphores)). Each occupied slot is one user currently being looked up.
+
+**Taking a slot, in the loop:**
+
+```go
+sem <- struct{}{} // if it there are already 8 goroutines spinning then this would block
+```
+
+- While fewer than 8 slots are taken, the send goes through at once and the loop starts the user's goroutine.
+- When all 8 are taken, the send **blocks**, so the **loop itself pauses**. No new goroutine is started until a running one gives its slot back.
+- Because the slot is taken *before* `go func()`, there are never more than 8 user goroutines alive at once.
+
+**Giving the slot back, in the goroutine:**
+
+```go
+defer func() { <-sem }() // popout to make space for next goroutine after execution
+```
+
+- Receiving from `sem` empties one slot, which unblocks the loop if it was waiting.
+- It's deferred, so the slot comes back however the goroutine ends, including the early `return` for a user Keycloak can't resolve.
+
+**What the 8 means in calls:** each user goroutine makes 2 calls at once, so at most 8 × 2 = **16 requests** are in flight to Keycloak for one `Lookup`. That's the "8*2= 16" in the comment above the constant.
+
+The value carried is `struct{}{}`, which takes zero bytes. The channel only counts slots and never carries data.
+
+## 5. The inner WaitGroup: one user's two calls
+
+```go
+var wg sync.WaitGroup
+```
+
+Declared **inside** the loop, so each user gets its own. Inside that user's goroutine:
+
+```go
+wg.Add(2)
+
+go func() {
+	defer wg.Done()
+	u, guErr = dir.GetUser(ctx, id)
+}()
+
+go func() {
+	defer wg.Done()
+	roles, lrError = dir.ListEffectiveRealmRoles(ctx, id)
+}()
+
 wg.Wait()
 ```
 
-## 4. The arithmetic
+- **`Add(2)`:** two calls to wait for.
+- **The two goroutines:** both requests are sent to Keycloak at the same time. Each writes its own variables (`u, guErr` or `roles, lrError`) and calls `Done` when finished.
+- **`Wait()`:** pauses this user's goroutine until both calls are done. Only then are `u`, `roles` and the two errors read, so the result is never read half-written.
 
-N = users on the page, t = time for one Keycloak call, L = 8.
+The user then takes as long as its **slower** call, not the sum of both.
 
-| | Keycloak calls | Waits in a row | Time |
+## 6. The outer WaitGroup: every user
+
+```go
+var oWG sync.WaitGroup // outer waitgroup
+```
+
+Declared **once, before** the loop. For every user, `oWG.Add(1)` happens in the loop just before `go func()`, and the goroutine ends with `defer oWG.Done()`.
+
+After the loop:
+
+```go
+oWG.Wait()
+
+return out
+```
+
+The loop only *starts* user goroutines; some are still running when it ends. `oWG.Wait()` holds `Lookup` until **all** of them have finished, so `out` is complete when it's returned. The inner WaitGroups can't do this: each one knows only about its own user's two calls.
+
+## 7. The mutex: why it's needed
+
+```go
+var mu sync.Mutex
+```
+
+and, inside each user goroutine:
+
+```go
+mu.Lock()
+out[id] = Facts{Roles: roles, Enabled: u.Enabled}
+mu.Unlock()
+```
+
+`out` is a single map shared by all user goroutines, and up to 8 of them can finish and write to it at the same moment.
+
+**Go maps aren't safe for concurrent writes.** If two goroutines write a map at the same time, the Go runtime stops the whole program with `fatal error: concurrent map writes`. It isn't a wrong value; it's a crash.
+
+The mutex makes the writes take turns: `Lock()` lets one goroutine in, and any other goroutine calling `Lock()` waits until `Unlock()`. Because there is **one** `mu`, declared next to `oWG` before the loop, every user goroutine uses the same lock, so only one of them writes `out` at a time. The lock is held only for the single map write, so the waiting is tiny compared with the Keycloak calls.
+
+**What doesn't need a lock:**
+- **`tried`** is read and written only by the loop itself, never inside a goroutine.
+- **`u`, `roles` and the errors** belong to one user's goroutine. The two inner goroutines write them, and they're read only after `wg.Wait()`, which guarantees the writes are finished and visible.
+
+## 8. The whole flow
+
+```text
+loop:  user1 → take slot (1/8) → start goroutine
+       user2 → take slot (2/8) → start goroutine
+       …
+       user9 → slots full → loop WAITS ────────────┐
+                                                   │
+goroutine (user1):  GetUser ─┐                     │
+                    roles  ──┴─ wg.Wait() → lock → write out → unlock → give slot back
+                                                   │
+       user9 → slot free → start goroutine  ◀──────┘
+       …
+after loop:  oWG.Wait() → every user done → return out
+```
+
+## 9. Time saved and load added
+
+N = distinct users on the page, t = time for one Keycloak call.
+
+| | Keycloak calls | Waits in a row | Approximate time |
 |---|---|---|---|
-| before | 2N | 2N | ≈ 2N × t |
-| after | **2N (unchanged)** | ⌈N / L⌉ | ≈ ⌈N / 8⌉ × t |
+| sequential (before) | 2N | 2N | 2N × t |
+| this implementation | 2N | ⌈N / 8⌉ | ⌈N / 8⌉ × t |
 
-The best-case speed-up is up to **16×**: 2 (the two calls overlap) × 8 (users in parallel). For a 100-user page, 200 waits become 13.
-
-Real requests gain somewhat less: each round waits for its slowest call, and Keycloak may slow down under 16 concurrent requests.
-
-The cost is load: in-flight calls per request go from **1** to **up to 16**. That trade-off is exactly what the semaphore controls.
-
-## 5. Three bugs the compiler did not catch
-
-All three compiled and passed `go vet`. Each was caught by a test, two of them only with `-race`.
-
-### Bug 1 — a nil WaitGroup pointer
-
-```go
-var wg *sync.WaitGroup // a pointer that was never set: nil
-wg.Add(2)              // panic: invalid memory address or nil pointer dereference
-```
-
-`sync.WaitGroup` is used as a **value**. Its zero value is ready to use, the same as `sync.Mutex`. Declare it `var wg sync.WaitGroup`.
-
-**Caught by:** the existing unit test, which panicked.
-
-### Bug 2 — a mutex declared inside the loop
-
-```go
-for _, id := range userIDs {
-    var mu sync.Mutex // a NEW mutex every iteration
-    ...
-    go func() { mu.Lock(); out[id] = ...; mu.Unlock() }()
-}
-```
-
-A mutex only excludes goroutines that use **the same** mutex. Here every user goroutine locked its own, so none ever waited, and several still wrote `out` at the same moment.
-
-Rule: **declare a mutex in the same scope as the data it guards.** `out` is created once, outside the loop, so its mutex must be too.
-
-**Caught by:** a 200-user stress test under `go test -race` → `fatal error: concurrent map writes`. The package's own test had only two users and did not trigger it.
-
-### Bug 3 — a test fake that was not goroutine-safe
-
-```go
-type stubDir struct{ calls int }
-func (s *stubDir) GetUser(...) { s.calls++ /* ... */ }
-```
-
-`s.calls++` is read, add, write: three steps. Two goroutines can interleave them and lose a count. It was harmless while `Lookup` was sequential, and became a data race once `GetUser` ran concurrently. Fix:
-
-```go
-calls atomic.Int32 // s.calls.Add(1) to count, dir.calls.Load() to read
-```
-
-**Caught by:** `go test -race` on the existing test.
-
-**Lesson:** when you make code concurrent, its **test fakes** become concurrent too.
-
-### How the stress test was run without adding it to the repository
-
-Go's `-overlay` flag adds or replaces files at build time only. Useful for trying a test, or a candidate fix, against someone's branch without editing it:
-
-```bash
-# overlay.json: {"Replace": {"<repo>/internal/userfacts/stress_test.go": "/path/to/stress_test.go"}}
-go test -race -run TestLookupStressManyUsers -overlay=overlay.json ./internal/userfacts/
-```
-
-## 6. The HTTP client underneath
-
-Concurrency changes how many requests the Keycloak client sends at once, so its connection pool was tuned too (`7e20494`, `internal/keycloak/admin.go` → `New`):
-
-```go
-func New(cfg config.KeycloakConfig) *Client {
-    tr := http.DefaultTransport.(*http.Transport).Clone()
-    tr.MaxIdleConnsPerHost = 32           // idle connections kept for reuse (saves a TCP+TLS handshake)
-    tr.MaxConnsPerHost = 64               // hard ceiling on connections to Keycloak, process-wide
-    tr.IdleConnTimeout = 60 * time.Second // drop idle connections before the server does
-
-    return &Client{cfg: cfg, http: &http.Client{Timeout: 10 * time.Second, Transport: tr}}
-}
-```
-
-### Two different timeouts
-
-| Setting | Limits | When exceeded |
-|---|---|---|
-| `http.Client.Timeout` (10 s) | one whole request: connect, send, wait, read the body | the request fails with an error |
-| `Transport.IdleConnTimeout` (60 s) | how long an **unused** pooled connection is kept | it is quietly closed; the next request opens a new one |
-
-### Why 60 seconds: measure, don't guess
-
-The client should drop idle connections **before** the server does. Otherwise a request can be written onto a connection the server has just closed. Go automatically retries that only for idempotent requests such as GET, so a Keycloak admin write (role grant, user update) could fail.
-
-The server's limit was not documented anywhere visible, so it was measured. A small Go program:
-1. opened a connection with a GET;
-2. stayed idle for W seconds;
-3. sent a second GET and used `net/http/httptrace` (`GotConnInfo.Reused`) to see whether the same connection was reused.
-
-Each W ran in parallel on its own connection, over HTTP/2 and HTTP/1.1.
-
-| Idle time | Connection reused? |
-|---|---|
-| up to 74 s | yes |
-| 75 s and above | no — the server had closed it |
-
-The dev Keycloak closes idle connections at **75 s**, which matches nginx's default `keepalive_timeout`. Go's default `IdleConnTimeout` is 90 s, above that; 60 s sits safely below it. Production may differ and should be measured the same way.
-
-### Where the pool settings matter
-
-- **HTTP/2:** the dev Keycloak answers over HTTPS with HTTP/2, which runs many requests over **one** multiplexed connection. There, `MaxIdleConnsPerHost` barely matters.
-- **HTTP/1.1** (e.g. a plain `http://keycloak:8080` inside a cluster): each in-flight request needs its own connection. Go's default of **2** idle connections per host would force new connections whenever more than 2 calls overlap, which this change now does.
-- **`MaxConnsPerHost: 64`** caps connections across **all** concurrent requests in the process. The semaphore only caps one `Lookup` call.
+- The number of calls Keycloak receives doesn't change: still 2 per user. What changes is that the waiting overlaps.
+- For a 100-user page, 200 sequential waits become about 13. The best case is up to 16× faster (2 calls overlapped × 8 users). In practice each round waits for its slowest call, so the gain is a little smaller.
+- The trade-off is load: one `Lookup` can now have up to 16 requests in flight to Keycloak instead of 1. The semaphore is what keeps that number fixed.
 
 ## Exercises
 
-1. **Name the limit.** Rename `max2NCallsAgainstKeycloak` to say what it counts, make it a `const`, and write the comment that relates it to the 16 in-flight calls.
-2. **errgroup version.** Rewrite `Lookup` with `errgroup.Group` and `SetLimit`. Which lines disappear? What do you gain or lose by using `errgroup.WithContext` here, given that `Lookup` ignores per-user errors?
-3. **Lock-free results.** Replace the mutex with a slice of results indexed by user position, built into the map after `oWG.Wait()`. Run it under `-race` with 200 users.
-4. **Reproduce bug 2.** Move `var mu sync.Mutex` back inside the loop, run the 200-user stress test with and without `-race`, and explain why the two-user test never failed.
-5. **The other caller.** `service.UserService.Profile` (`internal/service/user.go`) makes the same two calls in sequence for `GET /user`. Apply Level 1 only (no semaphore). Why is no limit needed there?
+1. Draw the timeline for a page of 20 users: how many rounds, and how many requests are in flight during each?
+2. Rewrite `Lookup` with `errgroup.Group` and `SetLimit(8)`. Which lines does it replace? Is `errgroup.WithContext`'s cancel-on-error useful here, given that a failed user is simply left out?
+3. Replace the mutex with a slice of results, one slot per user, and build the map after `oWG.Wait()`. Why is no lock needed then?
+4. `service.UserService.Profile` (`internal/service/user.go`) makes the same two calls for one user. Make them concurrent. Does it need a semaphore? Why not?
 
 ## Check yourself
 
-- Why does the number of Keycloak **calls** stay at 2N while the response time drops?
-- What exactly does the semaphore protect, and why doesn't it protect Keycloak from many concurrent HTTP requests? What does?
-- Why must the inner WaitGroup live inside the loop but the mutex outside it?
-- Which of the three bugs would `go vet` have caught? Which needed `-race`, and why?
-- Why should `IdleConnTimeout` be below the server's idle timeout, and how would you find the server's value?
+- What happens on the 9th user while 8 are still running, and what lets it continue?
+- Why is the slot taken in the loop rather than inside the goroutine?
+- Why does each user need its own inner WaitGroup, while there's only one outer WaitGroup?
+- What would happen without the mutex, and why don't `tried`, `u` or `roles` need one?
+- Why does Keycloak receive the same number of calls even though the request finishes faster?

@@ -183,6 +183,8 @@ const sidebars: SidebarsConfig = {
       },
       items: [
         'module-2-intermediate/concurrency',
+        'module-2-intermediate/buffered-channels-semaphores',
+        'module-2-intermediate/waitgroup',
         'module-2-intermediate/context',
         'module-2-intermediate/dependency-injection',
         'module-2-intermediate/configuration',
@@ -239,6 +241,7 @@ const sidebars: SidebarsConfig = {
         'module-4-platform/service-anatomy',
         'module-4-platform/boot-cycle-case-study',
         'module-4-platform/concurrent-keycloak-lookups',
+        'module-4-platform/keycloak-http-client',
         'module-4-platform/standards-checklist',
         'module-4-platform/security-model',
         'module-4-platform/testing-strategy',
