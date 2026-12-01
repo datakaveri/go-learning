@@ -51,7 +51,7 @@ r := <-results
 
 Closing a channel signals "no more values" — `for v := range ch` exits when `ch` closes. **Only the sender closes**; closing twice or sending on a closed channel panics.
 
-Platform buffer policy (from the Uber guide): **buffer size is 0 or 1**. An unbuffered channel is a synchronization point you can reason about; a buffer of 1 is a hand-off slot. Anything larger must be justified in a comment — big buffers usually hide backpressure problems until production finds them.
+Platform buffer policy (from the Uber guide): **buffer size is 0 or 1**. An unbuffered channel is a synchronization point you can reason about; a buffer of 1 is a hand-off slot. Anything larger must be justified in a comment — big buffers usually hide backpressure problems until production finds them. The common justified exception is a **semaphore**, where the buffer size is a concurrency limit rather than a queue: see [Buffered Channels and Semaphores](buffered-channels-semaphores).
 
 ### select
 
@@ -86,9 +86,92 @@ Rule of thumb: **channels move ownership of data between goroutines; mutexes gua
 
 Always develop and test with the race detector: `go test -race ./...` — it turns "works on my machine" data races into hard failures.
 
+### Waiting for goroutines — sync.WaitGroup
+
+A `go` statement returns immediately; nothing waits for the goroutine unless you make it. `sync.WaitGroup` is the basic tool for "wait until all of these are done":
+
+```go
+var wg sync.WaitGroup
+
+for _, url := range urls {
+	wg.Add(1) // one more goroutine to wait for — call it BEFORE `go`
+	go func() {
+		defer wg.Done() // one finished — deferred, so it runs however the goroutine exits
+		fetch(url)
+	}()
+}
+wg.Wait() // blocks until every Done has run
+```
+
+Since Go 1.25, `wg.Go(f)` does the `Add`, the `go` and the deferred `Done` in one call:
+
+```go
+var wg sync.WaitGroup
+for _, url := range urls {
+	wg.Go(func() { fetch(url) })
+}
+wg.Wait()
+```
+
+A WaitGroup only **waits**. It doesn't collect errors or stop the other goroutines when one fails; that's what `errgroup`, used in the worker pool below, adds on top. Full lesson, including the rules and goroutines that start goroutines: [sync.WaitGroup](waitgroup).
+
 ### Worker pool
 
-Bounded concurrency — N workers draining one job channel:
+Bounded concurrency — N workers draining one job channel. (The other common way to bound concurrency is one goroutine per item, limited by a semaphore: see [Buffered Channels and Semaphores](buffered-channels-semaphores).)
+
+#### With sync.WaitGroup
+
+A bounded worker pool: start `workers` goroutines, each takes jobs from the channel until it is closed, and wait for all of them.
+
+```go
+func pool(jobs <-chan Job, workers int) {
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for job := range jobs { // loop ends when jobs is closed
+				process(job)
+			}
+		}()
+	}
+	wg.Wait() // every worker has returned
+}
+```
+
+However many jobs arrive, at most `workers` run at the same time — that's the bound.
+
+#### Adding a cancellation signal
+
+The pool above can only stop when the channel closes. To let the caller stop it early, pass a `context` and have each worker wait on two things with `select`: the next job, or `ctx.Done()`:
+
+```go
+func pool(ctx context.Context, jobs <-chan Job, workers int) {
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case job, ok := <-jobs:
+					if !ok {
+						return // channel closed: done
+					}
+					process(job)
+				case <-ctx.Done():
+					return // cancelled: stop early
+				}
+			}
+		}()
+	}
+	wg.Wait() // every worker has returned
+}
+```
+
+#### With errgroup — g.Go
+
+The same pool with `errgroup`. `g.Go` replaces `wg.Add(1)` + `go func() { defer wg.Done() … }()`, and `g.Wait()` replaces `wg.Wait()`. What it adds is errors: each worker returns an `error`, `g.Wait()` returns the first one, and `errgroup.WithContext` cancels `ctx` when that happens, so the other workers stop through the same `ctx.Done()` case.
 
 ```go
 func pool(ctx context.Context, jobs <-chan Job, workers int) error {
@@ -140,6 +223,8 @@ A CLI `hashall <dir>` that walks a directory tree, hashes every file with SHA-25
 
 ## References
 
+- Next: [Buffered Channels and Semaphores](09-buffered-channels-semaphores.md) and [sync.WaitGroup](10-waitgroup.md).
+- Applied case study: [Concurrent Keycloak lookups](../module-4-platform/10-concurrent-keycloak-lookups.md) — goroutines at two levels, a buffered-channel semaphore, WaitGroups and a mutex in a real service.
 - [A Tour of Go — Concurrency](https://go.dev/tour/concurrency/1)
 - [Go Blog: Share Memory By Communicating](https://go.dev/blog/codelab-share)
 - [Go Blog: Go Concurrency Patterns: Pipelines and cancellation](https://go.dev/blog/pipelines) — required reading
