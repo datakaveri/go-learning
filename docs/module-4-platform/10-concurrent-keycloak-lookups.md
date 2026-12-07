@@ -6,7 +6,7 @@ description: How dx-user-go looks up request owners in Keycloak concurrently —
 
 # Case study: concurrent Keycloak lookups
 
-**Status: In development.** Implemented on dx-user-go branch [`optimization`](https://github.com/datakaveri/dx-user-go/tree/optimization), commit `cdb5f61`; not yet merged to `dev`.
+**Status: Implemented.** Merged into dx-user-go `dev`: [PR #28](https://github.com/datakaveri/dx-user-go/pull/28), merge commit `68e95bd`, source in [`internal/userfacts`](https://github.com/datakaveri/dx-user-go/tree/dev/internal/userfacts). Not yet released to `main` or deployed.
 
 Before this lesson, read:
 - [Concurrency](../module-2-intermediate/concurrency)

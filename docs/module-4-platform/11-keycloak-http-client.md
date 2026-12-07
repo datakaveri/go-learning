@@ -6,7 +6,7 @@ description: How dx-user-go configures the HTTP client it uses for Keycloak — 
 
 # Keycloak HTTP client configuration
 
-**Status: In development.** Implemented on dx-user-go branch [`optimization`](https://github.com/datakaveri/dx-user-go/tree/optimization), commit `7e20494`; not yet merged to `dev`.
+**Status: Implemented.** Merged into dx-user-go `dev`: [PR #28](https://github.com/datakaveri/dx-user-go/pull/28), merge commit `68e95bd`, source in [`internal/keycloak`](https://github.com/datakaveri/dx-user-go/tree/dev/internal/keycloak). Not yet released to `main` or deployed.
 
 Every Keycloak call in dx-user-go goes through one HTTP client, built in `internal/keycloak/admin.go` → `New`. The [concurrent Keycloak lookups](concurrent-keycloak-lookups) case study sends up to 16 of those calls at once from a single page load, so the client's **connection pool** matters. This lesson explains how it's configured and why.
 
