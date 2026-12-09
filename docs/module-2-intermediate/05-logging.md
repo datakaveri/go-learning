@@ -6,6 +6,9 @@ description: Events, levels, context, request IDs, traces, redaction, and one-ti
 
 # Structured logging
 
+This lesson teaches logging as it is on `dev` (zap). The next-gen SDK on the `dev-next` branch moves to `log/slog`: see
+[Logging with slog](../next/logging.md).
+
 ## Log events, not prose
 
 ~~~go

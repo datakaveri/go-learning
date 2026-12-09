@@ -132,6 +132,13 @@ const sidebars: SidebarsConfig = {
     'roadmap',
     {
       type: 'category',
+      label: 'Next-gen SDK (dev-next)',
+      collapsed: true,
+      link: {type: 'doc', id: 'next/index'},
+      items: ['next/logging'],
+    },
+    {
+      type: 'category',
       label: 'Module 0 — Setup & Orientation',
       collapsed: false,
       link: {
