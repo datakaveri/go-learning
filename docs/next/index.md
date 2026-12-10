@@ -32,5 +32,6 @@ top. When `dev-next` is promoted, they replace the lessons they update.
 | Lesson | Updates |
 |---|---|
 | [Logging with slog](logging.md) | [Structured logging](../module-2-intermediate/05-logging.md) (zap) |
+| [Lint kit and analyzers](enforcement-kit.md) | (new: each service had its own lint file) |
 
 The design, roadmap and decisions behind `dev-next` are in dx-common-go-docs, under *Next-gen SDK (dev-next)*.
