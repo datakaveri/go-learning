@@ -21,6 +21,11 @@ flowchart LR
   N -.->|"promotion, once"| D
 ~~~
 
+The SDK is meant for two kinds of developer: DX service teams, who will get the Data Exchange conventions (response
+format, error codes, Keycloak login) by choosing a DX profile, and anyone building a production Go API on Postgres,
+who will get a plain profile with none of them. Profiles are planned for a later phase; until then the DX conventions
+are built in, and the lessons here assume them.
+
 Every other lesson on this site teaches `dev`. Lessons in this section teach `dev-next`, and each one says so at the
 top. When `dev-next` is promoted, they replace the lessons they update.
 
