@@ -45,10 +45,9 @@ flowchart LR
   C --> D["correlation · error facts · redaction"] --> E["JSON or console"] --> F["stderr → collector"]
 ~~~
 
-If you know the Linux kernel: programs call `read()` and `write()`, which never change, and each filesystem plugs in
-behind them by filling a `struct file_operations`. `slog.Handler` is the same idea. Your code only ever touches the
-front end, so the SDK can change everything behind it (a faster encoder, shipping logs over OpenTelemetry) and your
-service does not change.
+Your code only ever touches the front end, so the SDK can change everything behind it (a faster encoder, shipping
+logs over OpenTelemetry) and your service does not change. Go's own `database/sql` works the same way: you call
+`*sql.DB`, and the driver behind it can be swapped without touching your queries.
 
 That is why a DX service never imports a logging library such as zap. The lint configuration refuses it.
 
