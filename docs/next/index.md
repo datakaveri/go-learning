@@ -23,8 +23,8 @@ flowchart LR
 
 The SDK is meant for two kinds of developer: DX service teams, who will get the Data Exchange conventions (response
 format, error codes, Keycloak login) by choosing a DX profile, and anyone building a production Go API on Postgres,
-who will get a plain profile with none of them. Profiles are planned for a later phase; until then the DX conventions
-are built in, and the lessons here assume them.
+who will get a plain profile with none of them. Both profiles exist on `dev-next`; see
+[The stack and profiles](stack.md). A service that chooses no profile keeps the DX conventions, as on `dev`.
 
 Every other lesson on this site teaches `dev`. Lessons in this section teach `dev-next`, and each one says so at the
 top. When `dev-next` is promoted, they replace the lessons they update.
@@ -33,5 +33,6 @@ top. When `dev-next` is promoted, they replace the lessons they update.
 |---|---|
 | [Logging with slog](logging.md) | [Structured logging](../module-2-intermediate/05-logging.md) (zap) |
 | [Lint kit and analyzers](enforcement-kit.md) | (new: each service had its own lint file) |
+| [The stack and profiles](stack.md) | [Bootstrap, configuration, HTTP, and gRPC](../new-service/02-bootstrap-transports.md) (`bootstrap.Deps`) |
 
 The design, roadmap and decisions behind `dev-next` are in dx-common-go-docs, under *Next-gen SDK (dev-next)*.
