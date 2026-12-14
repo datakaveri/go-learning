@@ -90,6 +90,13 @@ STACK_CACHE=memory STACK_STORAGE=memory go run .
 To see what would run without starting anything:
 
 ```bash
+go run github.com/datakaveri/dx-common-go/cmd/dx stack      # from the service's root
+```
+
+`dx stack` runs the service's main package (`./cmd/server`, or `.`) with `DX_BOOT_MODE=config-check`, which you can
+also set yourself, as a deployment check does:
+
+```bash
 DX_BOOT_MODE=config-check go run .
 ```
 
