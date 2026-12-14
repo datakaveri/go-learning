@@ -36,5 +36,6 @@ top. When `dev-next` is promoted, they replace the lessons they update.
 | [The stack and profiles](stack.md) | [Bootstrap, configuration, HTTP, and gRPC](../new-service/02-bootstrap-transports.md) (`bootstrap.Deps`) |
 | [Moving a package without breaking its users](moving-packages.md) | (new: how Phase 4 moved the legacy packages; type aliases, `internal/`, parity tests) |
 | [Changing the parser, keeping the contract](list-contracts.md) | (new: how dx-user-go's list endpoints moved; aliases, stable sort orders, parity tests against a database) |
+| [Keeping a library out of your callers' code](library-boundaries.md) | (new: the OpenAPI home; translating a library's errors into your own type, depending on a small interface, parity tests) |
 
 The design, roadmap and decisions behind `dev-next` are in dx-common-go-docs, under *Next-gen SDK (dev-next)*.

@@ -135,7 +135,7 @@ const sidebars: SidebarsConfig = {
       label: 'Next-gen SDK (dev-next)',
       collapsed: true,
       link: {type: 'doc', id: 'next/index'},
-      items: ['next/logging', 'next/enforcement-kit', 'next/stack', 'next/moving-packages', 'next/list-contracts'],
+      items: ['next/logging', 'next/enforcement-kit', 'next/stack', 'next/moving-packages', 'next/list-contracts', 'next/library-boundaries'],
     },
     {
       type: 'category',
