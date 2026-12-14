@@ -64,7 +64,9 @@ func main() {
 }
 ```
 
-The code names a profile once. Everything else about the infrastructure is in `config.yaml`, in the `stack:` block:
+The code names a profile once. Everything else about the infrastructure is in `config.yaml`, in the `stack:` block.
+This one uses MinIO and Redis, which are *opt-in* drivers (their client libraries are large; see the end of the
+lesson), so this service's `main` would add them: `Profile: profile.Plain().With(redisdriver.Redis, s3driver.MinIO)`.
 
 ```yaml
 stack:
@@ -130,7 +132,7 @@ cache is not enabled, but the application uses it. Turn it on in config.yaml:
   stack:
     cache: memory
 
-Drivers in profile "plain": memory, redis
+Drivers in profile "plain": memory
 ```
 
 `App` also has the fields `app.DB` and `app.Tx`. They hold the same values, but a field cannot complain: when the
@@ -411,6 +413,44 @@ The fix was to give bootstrap's tests small drivers written inside the test file
 driver that only checks its bucket setting, and so on). The real drivers are tested in `platform/profile`'s own
 tests. The rule for any library: **its tests should import as little as its code does**, because the tests of a
 library are part of every user's dependency checksums.
+
+## The same leak, one level up: the binary
+
+Moving dx-user-go onto `profile.DX()` changed nothing a caller could see, but its binary grew from 55 MB to 89 MB, and
+it linked 1,684 packages instead of 712. It uses only PostgreSQL.
+
+The reason is how Go decides what goes into a binary. The linker keeps every function that can be reached from
+`main`, and from the values package-level variables start with. Each built-in driver is such a variable, and its
+`Open` function calls its client library. `profile.DX()` put every driver into the profile, so every client
+library was reachable, whatever `config.yaml` would later turn on. The configuration is read when the program
+runs; the linker decides when it is built.
+
+To find which drivers were heavy, a small program called each driver's `Open` function on top of a 42 MB service:
+
+| Driver | Adds |
+|---|---|
+| Elasticsearch | 16.8 MB |
+| S3 and MinIO | 10.1 MB |
+| Redis | 5.5 MB |
+| RabbitMQ | 0.6 MB |
+
+(The first attempt only wrote `var _ = s3.Open`, and every driver seemed to add nothing: the compiler drops a value
+nobody uses. The program has to really use the function, for example by printing it.)
+
+The fix moved those three drivers into packages of their own, and a service adds the ones it uses:
+
+```go
+Profile: profile.DX().With(s3driver.MinIO),
+```
+
+The profiles still know the three by name, so `dx stack` lists them as `(opt-in)`, and a `config.yaml` that turns
+one on without the import stops the start-up with the package to import. dx-user-go went back to 55.3 MB, with its
+`go.mod` and `go.sum` unchanged. One step was needed for that last part: the profile package's tests had imported
+the new driver packages, and 40 lines of checksums came back, which is the lesson above again. Those tests moved into
+the driver packages.
+
+The rule: in Go, **a choice made at run time is paid for at build time**. Whatever a configuration file might switch
+on is compiled into every binary. To make a heavy option truly optional, make it an import.
 
 ## Exercise
 
