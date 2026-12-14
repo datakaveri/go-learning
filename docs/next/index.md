@@ -34,5 +34,6 @@ top. When `dev-next` is promoted, they replace the lessons they update.
 | [Logging with slog](logging.md) | [Structured logging](../module-2-intermediate/05-logging.md) (zap) |
 | [Lint kit and analyzers](enforcement-kit.md) | (new: each service had its own lint file) |
 | [The stack and profiles](stack.md) | [Bootstrap, configuration, HTTP, and gRPC](../new-service/02-bootstrap-transports.md) (`bootstrap.Deps`) |
+| [Moving a package without breaking its users](moving-packages.md) | (new: how Phase 4 moved the legacy packages; type aliases, `internal/`, parity tests) |
 
 The design, roadmap and decisions behind `dev-next` are in dx-common-go-docs, under *Next-gen SDK (dev-next)*.
