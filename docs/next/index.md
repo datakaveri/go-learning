@@ -6,7 +6,9 @@ description: The long-running dev-next branch where dx-common-go becomes the one
 
 # Next-gen SDK (`dev-next`)
 
-**Status: In development.** Nothing in this section is on `dev` yet.
+**Status: Complete on `dev-next` (promotion pending).** All seven next-gen SDK phases are finished on `dev-next`;
+promotion to `dev` and `v1.0.0` tagging wait for team review and full end-to-end testing. Nothing in this section is on
+`dev` yet.
 
 dx-common-go is becoming the one SDK for DX Go services: one way to do each thing, with the libraries underneath (zap,
 chi, pgx, …) hidden behind it so that they can be replaced without touching a service. Because that changes APIs that
@@ -31,6 +33,7 @@ top. When `dev-next` is promoted, they replace the lessons they update.
 
 | Lesson | Updates |
 |---|---|
+| [Tutorial: Build a plain e-commerce API](plain-shop/01-overview.md) | (new: step-by-step beginner tutorial using `profile.Plain()`, PostgreSQL migrations & seeding, JWT/Keycloak auth, RabbitMQ events via `drivers/amqp`, Redis caching via `drivers/redis`, and a Go CLI client) |
 | [Logging with slog](logging.md) | [Structured logging](../module-2-intermediate/05-logging.md) (zap) |
 | [Lint kit and analyzers](enforcement-kit.md) | (new: each service had its own lint file) |
 | [The stack and profiles](stack.md) | [Bootstrap, configuration, HTTP, and gRPC](../new-service/02-bootstrap-transports.md) (`bootstrap.Deps`) |

@@ -1,0 +1,45 @@
+# Plain Shop local configuration.
+# Any value below can be overridden with an environment variable in UPPER_SNAKE_CASE,
+# for example SERVER_PORT, POSTGRES_DSN, STACK_CACHE=memory, STACK_EVENTS=memory,
+# or STACK_IDENTITY=keycloak.
+
+server:
+  port: 8080
+  drain_delay: 0s
+
+log_level: info
+log_format: console
+
+# Apply SQL migrations automatically on start-up.
+# In production, run migrations once as a dedicated deploy job instead.
+schema_mode: migrate
+
+# The plain profile turns on database (postgres) and api (plain) by default.
+# Here we also turn on JWT auth (oidc), async events (rabbitmq), and caching (redis).
+stack:
+  identity: oidc
+  events: rabbitmq
+  cache: redis
+
+postgres:
+  dsn: postgres://shop:shop-local-password@localhost:5433/shop?sslmode=disable
+
+# Local dev JWT issuer (cmd/devauth).
+# To switch to Keycloak, change stack.identity to "keycloak" and uncomment the
+# keycloak block below — zero Go code changes required.
+oidc:
+  jwks_url: http://localhost:8090/.well-known/jwks.json
+  issuer: http://localhost:8090
+  audience: shop-api
+
+# keycloak:
+#   jwks_url: http://localhost:8081/realms/shop/protocol/openid-connect/certs
+#   issuer: http://localhost:8081/realms/shop
+#   audience: shop-api
+
+rabbitmq:
+  url: amqp://guest:guest@localhost:5672/
+  exchange: plain-shop
+
+redis:
+  addr: localhost:6380

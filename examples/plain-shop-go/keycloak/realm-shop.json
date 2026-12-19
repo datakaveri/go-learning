@@ -1,0 +1,71 @@
+{
+    "realm": "shop",
+    "enabled": true,
+    "roles": {
+        "realm": [
+            {
+                "name": "customer",
+                "description": "Shopper who can place and view their own orders"
+            },
+            {
+                "name": "admin",
+                "description": "Store manager who can add products and restock inventory"
+            }
+        ]
+    },
+    "clients": [
+        {
+            "clientId": "shop-client",
+            "enabled": true,
+            "publicClient": true,
+            "directAccessGrantsEnabled": true,
+            "protocol": "openid-connect",
+            "protocolMappers": [
+                {
+                    "name": "shop-api-audience",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": "shop-api",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
+                }
+            ]
+        }
+    ],
+    "users": [
+        {
+            "username": "alice",
+            "email": "alice@example.com",
+            "firstName": "Alice",
+            "lastName": "Shopper",
+            "enabled": true,
+            "emailVerified": true,
+            "credentials": [
+                {
+                    "type": "password",
+                    "value": "alice-local-pass",
+                    "temporary": false
+                }
+            ],
+            "realmRoles": ["customer"]
+        },
+        {
+            "username": "storeadmin",
+            "email": "admin@example.com",
+            "firstName": "Store",
+            "lastName": "Admin",
+            "enabled": true,
+            "emailVerified": true,
+            "credentials": [
+                {
+                    "type": "password",
+                    "value": "admin-local-pass",
+                    "temporary": false
+                }
+            ],
+            "realmRoles": ["admin", "customer"]
+        }
+    ]
+}

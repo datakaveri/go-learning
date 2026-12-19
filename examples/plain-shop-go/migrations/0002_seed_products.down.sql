@@ -1,0 +1,2 @@
+DELETE FROM products
+WHERE sku IN ('KB-MECH-01', 'HUB-USBC-01', 'MUG-CER-01', 'LAMP-DSK-01');

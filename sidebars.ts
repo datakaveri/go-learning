@@ -133,9 +133,30 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Next-gen SDK (dev-next)',
-      collapsed: true,
+      collapsed: false,
       link: {type: 'doc', id: 'next/index'},
-      items: ['next/logging', 'next/enforcement-kit', 'next/stack', 'next/moving-packages', 'next/list-contracts', 'next/library-boundaries'],
+      items: [
+        {
+          type: 'category',
+          label: 'Tutorial: Plain E-Commerce API',
+          collapsed: false,
+          link: {type: 'doc', id: 'next/plain-shop/overview'},
+          items: [
+            'next/plain-shop/setup-and-database',
+            'next/plain-shop/inventory-and-orders',
+            'next/plain-shop/jwt-and-keycloak',
+            'next/plain-shop/rabbitmq-events',
+            'next/plain-shop/redis-caching',
+            'next/plain-shop/client-and-testing',
+          ],
+        },
+        'next/logging',
+        'next/enforcement-kit',
+        'next/stack',
+        'next/moving-packages',
+        'next/list-contracts',
+        'next/library-boundaries',
+      ],
     },
     {
       type: 'category',
