@@ -29,8 +29,9 @@ This is the first of two step-by-step tutorials:
    responses, standard HTTP error bodies (**RFC 9457** Problem Details), PostgreSQL inventory, **JWT** (JSON Web Token)
    authentication with **Keycloak**, **RabbitMQ** asynchronous events, and **Redis** product caching — with zero Data
    Exchange-specific conventions.
-2. **Coming next — DX Platform Service (`profile.DX()`):** How a Data Exchange service uses the same SDK with DX
-   envelopes, gateway identity, and platform conventions.
+2. **[Tutorial 2 — DX Platform Service (`profile.DX()`)](../dx-datasets/01-overview.md):** How a Data Exchange service
+   uses the same SDK with DX envelopes, `urn:dx` errors, organisation isolation, MinIO/S3 file exchange, OpenAPI drift
+   guards, and DX audit records.
 
 ## What we are building: Plain Shop
 
@@ -76,7 +77,7 @@ for you automatically:
 | **RabbitMQ events** | Manage reconnect loops, publisher confirms, exchange/queue declarations, JSON envelopes, retries, and dead-letter queues. | Opt into `drivers/amqp`, declare `events.NewTopic[T]`, call `Publish` and `Subscribe`. Flip `STACK_EVENTS=memory` to run the same binary without RabbitMQ during tests. |
 | **Redis caching** | Manage key prefixes, JSON serialization, cache stampedes on cold keys, fallback on Redis outages, and readiness probes. | Opt into `drivers/redis`, call `cache.GetOrLoad` on a namespaced scope with built-in singleflight collapse. Flip `STACK_CACHE=memory` for zero-container tests. |
 | **Graceful shutdown** | Catch OS signals (`SIGINT`/`SIGTERM`), drain in-flight HTTP requests, stop consumers, then close DB/broker connections in the right order. | `bootstrap.Run` handles the complete shutdown sequence in reverse startup order automatically. |
-| **Minimal dependency footprint** | Pull one monolithic SDK that drags AWS, Redis, and Elasticsearch into `go.mod`. | Core `dx-common-go` is lean. Heavy infrastructure drivers live in opt-in modules (`drivers/amqp`, `drivers/redis`, `drivers/s3`, `drivers/elastic`). Plain Shop imports only core + `drivers/amqp` + `drivers/redis` (zero AWS or Elasticsearch). |
+| **Minimal dependency footprint** | Pull one monolithic SDK that drags AWS, Redis, and Elasticsearch into `go.mod`. | Core `dx-common-go` is lean. Heavy infrastructure drivers live in opt-in modules (`drivers/amqp`, `drivers/redis`, `drivers/s3`, `drivers/elastic`). Plain Shop imports only core + `drivers/amqp` + `drivers/redis` (zero AWS or Elasticsearch). See [SDK Architecture](../sdk-architecture.md). |
 
 ## How this tutorial progresses
 

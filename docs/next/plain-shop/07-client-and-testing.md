@@ -215,5 +215,6 @@ GOWORK=off go test -race -count=1 -v ./...
 
 - Want to understand how profiles, drivers, and boot waves work under the hood? Read
   [The stack and profiles](../stack.md).
-- Ready to build a **Data Exchange (DX) service** using `profile.DX()` (DX response envelopes, gateway identity,
-  and platform conventions)? The companion **DX Service Tutorial** will follow next in this section.
+- Ready to build a **Data Exchange (DX) service** using `profile.DX()` (DX response envelopes, `urn:dx` errors,
+  organisation isolation, MinIO/S3 file exchange, OpenAPI drift checks, and DX audit records)? Continue with
+  [Tutorial 2: Build a DX Service (Dataset Vault)](../dx-datasets/01-overview.md).

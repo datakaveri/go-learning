@@ -1,0 +1,68 @@
+# DX Dataset Vault local configuration.
+# Any key below can be overridden with an UPPER_SNAKE_CASE environment variable,
+# for example SERVER_PORT, STACK_STORAGE=memory, or STACK_EVENTS=memory.
+
+server:
+  port: 8082
+  drain_delay: 0s
+
+log_level: info
+log_format: console
+
+# Apply embedded SQL migrations at start-up locally.
+# In Kubernetes, run migrations once in a PreSync Job and set schema_mode: none on pods.
+schema_mode: migrate
+
+# profile.DX() enables database (postgres), identity (dx), and api (dx) by default.
+# Here we also enable MinIO object storage and RabbitMQ for audit events.
+stack:
+  storage: minio
+  events: rabbitmq
+
+postgres:
+  dsn: postgres://dx:dx-local-password@localhost:5434/dx_datasets?sslmode=disable
+
+# Local standalone mode: callers send a Bearer JWT directly to this service.
+# Behind dx-gateway-go in a DX cluster, flip to the gateway block below.
+auth:
+  trust_subject_headers: false
+
+workload_verifier:
+  enforcement: off
+
+jwt:
+  enabled: true
+  jwks_url: http://localhost:8091/.well-known/jwks.json
+  issuer: http://localhost:8091
+  audience: dx-datasets
+
+# Production DX cluster behind dx-gateway-go (replace the three blocks above):
+# auth:
+#   trust_subject_headers: true
+# workload_verifier:
+#   enforcement: required
+#   jwks_url: http://keycloak:8080/realms/dx/protocol/openid-connect/certs
+#   issuer: http://keycloak:8080/realms/dx
+#   service: dx-datasets-go
+#   subject_asserters: ["dx-gateway-go"]
+# jwt:
+#   enabled: true
+#   jwks_url: http://keycloak:8080/realms/dx/protocol/openid-connect/certs
+#   issuer: http://keycloak:8080/realms/dx
+#   audience: dx-datasets
+
+minio:
+  endpoint: localhost:9000
+  access_key_id: minioadmin
+  secret_access_key: minioadmin-local
+  bucket: datasets
+  use_ssl: false
+
+rabbitmq:
+  url: amqp://guest:guest@localhost:5672/
+  exchange: auditing
+
+openapi:
+  swagger_ui_enabled: true
+  validate_requests: true
+  validate_responses: false

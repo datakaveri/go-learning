@@ -14,6 +14,12 @@ checked rather than hoped for: what a service runs in CI, how to live with code 
 and how a rule that needs the code's types is written as a Go analyzer. The reference is
 [Enforcement kit](https://datakaveri.github.io/dx-common-go-docs/next/enforcement-kit) in dx-common-go-docs.
 
+:::tip[Want a hands-on walkthrough first?]
+Try [Hands-On: The DX Enforcement Kit in Action](dx-datasets/07-enforcement-kit-hands-on.md) for the complete
+allowed-vs-forbidden cheat sheet and a step-by-step lab where you deliberately break rules and watch `golangci-lint`,
+`dx vet`, and `dx lint config -check` catch every mistake.
+:::
+
 ## Two kinds of rule
 
 Some rules are about **names**: "no file imports `github.com/jackc/pgx`", "nobody calls `os.Getenv`". A linter

@@ -1,0 +1,174 @@
+openapi: 3.0.3
+info:
+  title: DX Dataset Vault API
+  version: 1.0.0
+  description: >
+    Teaching DX service built with dx-common-go (dev-next) and profile.DX().
+    Demonstrates DX response envelopes, urn:dx errors, organisation isolation,
+    strict list contracts, MinIO/S3 file exchange, OpenAPI drift checking, and
+    DX audit records.
+servers:
+  - url: http://localhost:8082
+
+paths:
+  /dx/v1/datasets:
+    get:
+      operationId: listDatasets
+      summary: List visible datasets with paging, sorting, and filtering
+      x-dx-authz:
+        authentication: required
+        authorization: role
+        roles: [provider, consumer, cos_admin]
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1}
+        - name: size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100}
+        - name: sort
+          in: query
+          schema: {type: string}
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [draft, published]
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [mobility, environment, energy, weather]
+        - name: search
+          in: query
+          schema: {type: string, maxLength: 120}
+      responses:
+        "200":
+          description: Paged DX dataset envelope
+        "400":
+          description: Invalid query parameter or filter value
+        "401":
+          description: Missing or invalid credentials
+
+    post:
+      operationId: createDataset
+      summary: Register a new draft dataset under the caller's organisation
+      x-dx-authz:
+        authentication: required
+        authorization: role
+        roles: [provider, cos_admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, category]
+              properties:
+                title:
+                  type: string
+                  minLength: 3
+                  maxLength: 160
+                description:
+                  type: string
+                  maxLength: 1000
+                category:
+                  type: string
+                  enum: [mobility, environment, energy, weather]
+      responses:
+        "201":
+          description: Draft dataset created
+        "400":
+          description: Request body failed OpenAPI or domain validation
+        "403":
+          description: Caller lacks the provider or cos_admin role
+
+  /dx/v1/datasets/{id}:
+    get:
+      operationId: getDataset
+      summary: Fetch one dataset visible to the caller
+      x-dx-authz:
+        authentication: required
+        authorization: role
+        roles: [provider, consumer, cos_admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: Dataset envelope
+        "404":
+          description: Dataset not found or hidden draft from another organisation
+
+  /dx/v1/datasets/{id}/publish:
+    post:
+      operationId: publishDataset
+      summary: Publish a draft dataset owned by the caller's organisation
+      x-dx-authz:
+        authentication: required
+        authorization: role
+        roles: [provider, cos_admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: Dataset published
+        "403":
+          description: Caller belongs to a different organisation
+        "404":
+          description: Dataset not found
+
+  /dx/v1/datasets/{id}/file:
+    put:
+      operationId: uploadDatasetFile
+      summary: Upload a sample CSV or JSON file for a dataset owned by the caller's organisation
+      x-dx-authz:
+        authentication: required
+        authorization: role
+        roles: [provider, cos_admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+        - name: X-File-Name
+          in: header
+          required: false
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema: {type: string}
+          application/json:
+            schema: {type: string}
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        "200":
+          description: File stored in object storage and metadata updated
+        "403":
+          description: Caller belongs to a different organisation
+
+    get:
+      operationId: downloadDatasetFile
+      summary: Stream the uploaded sample file for a visible dataset
+      x-dx-authz:
+        authentication: required
+        authorization: role
+        roles: [provider, consumer, cos_admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: Raw file stream
+        "404":
+          description: Dataset or file not found
