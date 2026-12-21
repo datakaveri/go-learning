@@ -5,6 +5,26 @@ const sidebars: SidebarsConfig = {
     'index',
     {
       type: 'category',
+      label: 'Next-gen SDK (dev-next)',
+      collapsed: false,
+      items: [
+        {type: 'ref', id: 'next/index', label: 'Next-gen SDK Home'},
+        {type: 'ref', id: 'next/plain-shop/overview', label: 'Tutorial 1: Plain E-Commerce API'},
+        {type: 'ref', id: 'next/dx-datasets/overview', label: 'Tutorial 2: DX Dataset Vault'},
+        {
+          type: 'link',
+          label: 'SDK Architecture (docs)',
+          href: 'https://datakaveri.github.io/dx-common-go-docs/next/architecture',
+        },
+        {
+          type: 'link',
+          label: 'Profiles Reference (docs)',
+          href: 'https://datakaveri.github.io/dx-common-go-docs/next/profiles',
+        },
+      ],
+    },
+    {
+      type: 'category',
       label: 'Start here',
       collapsed: false,
       items: ['start/learning-paths', 'start/status-vocabulary', 'start/source-register'],
@@ -138,18 +158,6 @@ const sidebars: SidebarsConfig = {
       items: [
         {
           type: 'category',
-          label: 'Architecture & Core Concepts',
-          collapsed: false,
-          items: [
-            'next/sdk-architecture',
-            'next/profiles',
-            'next/stack',
-            'next/logging',
-            'next/enforcement-kit',
-          ],
-        },
-        {
-          type: 'category',
           label: 'Hands-On Tutorials',
           collapsed: false,
           items: [
@@ -186,12 +194,49 @@ const sidebars: SidebarsConfig = {
         },
         {
           type: 'category',
+          label: 'Core Concepts & Internals',
+          collapsed: false,
+          items: [
+            'next/stack',
+            'next/logging',
+            'next/enforcement-kit',
+          ],
+        },
+        {
+          type: 'category',
           label: 'Engineering Case Studies',
           collapsed: false,
           items: [
             'next/moving-packages',
             'next/list-contracts',
             'next/library-boundaries',
+          ],
+        },
+        {
+          type: 'category',
+          label: 'Official SDK Docs',
+          collapsed: false,
+          items: [
+            {
+              type: 'link',
+              label: 'SDK Architecture',
+              href: 'https://datakaveri.github.io/dx-common-go-docs/next/architecture',
+            },
+            {
+              type: 'link',
+              label: 'Profiles Reference',
+              href: 'https://datakaveri.github.io/dx-common-go-docs/next/profiles',
+            },
+            {
+              type: 'link',
+              label: 'Response Styles',
+              href: 'https://datakaveri.github.io/dx-common-go-docs/next/response-styles',
+            },
+            {
+              type: 'link',
+              label: 'dx-common-go-docs Home',
+              href: 'https://datakaveri.github.io/dx-common-go-docs/next/',
+            },
           ],
         },
       ],

@@ -14,6 +14,7 @@ Build and review CDPG Go services from an empty repository through gateway expos
 
 | Starting point | Recommended route |
 |---|---|
+| Building on the **next-gen SDK (`dev-next`)** | Start at [Next-gen SDK (`dev-next`)](next/index.md) for Plain & DX tutorials, live enforcement labs, and Go internals |
 | New to programming | Complete the Curriculum modules and checkpoints, then the new-service tutorial |
 | Experienced engineer, new to Go | Module 0, Module 1 checkpoints, Modules 2–3 gaps, then Developer Guide |
 | Experienced Go engineer | [Five-minute orientation](start/learning-paths.md), service standard, integrations, then tutorial |
@@ -54,7 +55,7 @@ By the end you can:
 The curriculum teaches. It does not duplicate reference documentation:
 
 - [Data Exchange platform docs](https://datakaveri.github.io/cdpg-docs/) — architecture, fleet, security, deployment, operations.
-- [dx-common-go docs](https://datakaveri.github.io/dx-common-go-docs/) — public SDK APIs, compatibility, examples.
+- [dx-common-go docs (`dev`)](https://datakaveri.github.io/dx-common-go-docs/) and [Next-gen SDK docs (`dev-next`)](https://datakaveri.github.io/dx-common-go-docs/next/) — architecture, profiles reference, public SDK APIs, compatibility, examples.
 - [Go documentation](https://go.dev/doc/) — language and toolchain.
 
 New Go learners start with [Environment](module-0-setup/01-environment.md), then use the [roadmap](roadmap.md) to track milestones. Service developers start with the [learning paths](start/learning-paths.md).

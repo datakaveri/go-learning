@@ -112,6 +112,7 @@ const config: Config = {
           position: 'left',
           label: 'Go Curriculum',
         },
+        {to: '/next', label: 'Next-gen SDK', position: 'left'},
         {to: '/new-service/quick-start', label: 'New Service', position: 'left'},
         {
           href: 'https://datakaveri.github.io/cdpg-docs/',
