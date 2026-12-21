@@ -57,6 +57,142 @@ flowchart TB
 | **L0 (Foundation)** | `platform/errors`, `platform/config`, `platform/paging`, `platform/filter`, `platform/security/identity`, `log`, `metrics` | Shared value types and primitives used everywhere. | Imports Go stdlib (and leaf helpers only); never imports `L1`–`L3`. |
 | **Opt-in `drivers/*`** | `drivers/amqp`, `drivers/redis`, `drivers/s3`, `drivers/elastic` | Concrete implementations of `L1` interfaces for specific third-party products. | Each is its own nested Go module (`go.mod`) that imports `platform/`, never the reverse. |
 
+### Why all four layers sit flat under `platform/`
+
+If you browse the repository, all 24 packages (`errors`, `http`, `storage`, `bootstrap`, …) sit directly under
+`platform/` rather than inside `platform/l0/`, `platform/l1/`, `platform/l2/`, `platform/l3/`. That is deliberate:
+
+1. **Service developers do not need to memorize `L0`–`L3`.** In Go, the folder path *is* the public import path. You
+   import by **what you need** (`platform/errors`, `platform/http`, `platform/storage`), just like Go's standard
+   library (`errors`, `database/sql`, `net/http`). As a service author, you only ever remember two places: `platform/*`
+   in your app code, and `drivers/*` in `cmd/server/main.go`.
+2. **Import paths stay stable when internals evolve.** `platform/cache` and `platform/events` started as higher-layer
+   adapters before Redis and RabbitMQ moved into `drivers/*`, and are now thin `L1` ports — yet **zero services had to
+   change an import line** because the paths stayed `platform/cache` and `platform/events`.
+3. **`L0`–`L3` is an internal dependency-direction rule** for SDK contributors so core packages never form circular
+   imports and heavy third-party libraries stay isolated in `drivers/*`.
+
+### Exact package-by-package dependency map
+
+The diagram below maps every `platform/` package and opt-in `drivers/*` module to its layer, summarizes what each layer
+owns, and shows exactly which lower-layer packages each module depends on and why:
+
+```text
+================================================================================
+  YOUR SERVICE
+    cmd/server/main.go ──> L3 (bootstrap, profile) + opt-in drivers/* (With)
+    internal/<domain>/ ──> L2 / L1 / L0 interfaces ONLY (never drivers/*)
+    (All L0-L3 packages live flat under platform/<topic> so imports stay short
+     and stable; L0-L3 is strictly the internal downward dependency rule.)
+================================================================================
+        │                                                ▲
+        ▼                                                │ (main.go links)
++--------------------------------------------------+   +-----------------------+
+|  L3 · COMPOSITION ROOT & PROFILES                |   |  OPT-IN DRIVERS/*     |
+|  Summary: Boots the app, resolves the profile,   |   |  (separate go.mod)    |
+|  starts waves, and closes resources on shutdown. |   |  Summary: Heavy       |
+|  Rule: Nothing inside the SDK imports L3.        |   |  vendor SDKs kept out |
+|                                                  |   |  of core until opted  |
+|  • platform/bootstrap                            |   |  in via Profile.With. |
+|      - uses L2: stack (resolve & run waves)      |   |                       |
+|      - uses L1: sql, migrate, cache, events,     |   |  • drivers/amqp       |
+|                 storage, search, health          |   |    (RabbitMQ)         |
+|                 (typed App accessors & probes)   |   |  • drivers/redis      |
+|      - uses L0: config, log, http/style          |   |    (Redis)            |
+|                                                  |   |  • drivers/s3         |
+|  • platform/profile  (Plain(), DX())             |   |    (MinIO, Amazon S3) |
+|      - uses L2: stack, http/middleware           |   |  • drivers/elastic    |
+|      - uses L1: sql, cache, events, storage,     |   |    (Elasticsearch)    |
+|                 search, security/workload        |   |                       |
+|      - uses L0: http/style                       |   |  Rule: Imports INWARD |
++------------------------+-------------------------+   |  to L2 stack.Driver & |
+                         │                             |  L1 port interfaces.  |
+                         ▼                             +-----------+-----------+
++--------------------------------------------------+               │
+|  L2 · TRANSPORTS, EDGE & STACK ENGINE            |               │
+|  Summary: HTTP/gRPC boundaries, auth middleware, |               │
+|  audit/email publishers, and stack lifecycle.    |               │
+|  Rule: Imports L0-L2 only; uses L1 ports, never  |               │
+|  concrete vendor drivers.                        |               │
+|                                                  |               │
+|  • platform/http  (router, handlers, envelopes)  |               │
+|      - uses L1: observability/health (/healthz)  |               │
+|      - uses L0: errors, filter, paging,          |               │
+|                 security/identity, http/style,   |               │
+|                 observability/log                |               │
+|                                                  |               │
+|  • platform/http/middleware                      |               │
+|      - uses L1: security/workload,               |               │
+|                 authz/{attestation,decision}     |               │
+|      - uses L0: security/identity (set Subject)  |               │
+|                                                  |               │
+|  • platform/http/openapi                         |               │
+|      - uses L0: config, errors (request checks)  |               │
+|                                                  |               │
+|  • platform/grpc/{client,server}                 |               │
+|      - uses L1: grpc (status), security/workload |               │
+|      - uses L0: errors, security/identity, log   |               │
+|                                                  |               │
+|  • platform/audit & platform/email               |               │
+|      - uses L1: events.Bus (publish w/o AMQP)    |               │
+|      - uses L0: security/identity, log           |               │
+|                                                  |               │
+|  • platform/authz/{check,client}                 |               │
+|      - uses L1: authz/{policy,decision},         |               │
+|                 security/workload/issuer         |               │
+|      - uses L0: observability/log                |               │
+|                                                  |               │
+|  • platform/stack  (Kind, Driver, Profile, Plan) |<──────────────┤ (exports
+|      - stdlib only (config passed via Source)    |               │  stack.Driver)
++------------------------+-------------------------+               │
+                         │                                         │
+                         ▼                                         ▼
++------------------------------------------------------------------------------+
+|  L1 · CAPABILITY PORTS (INTERFACES) & SQL-BACKED HELPERS                     |
+|  Summary: Vendor-neutral Go interfaces your business code calls, plus core   |
+|  PostgreSQL helpers (migrations, outbox, idempotency, leases, cron).         |
+|  Rule: Imports L0 + L1 only; zero heavy broker/cache/S3/search client SDKs.  |
+|                                                                              |
+|  Zero-dependency ports (Go stdlib only — implemented by drivers/* & memory): |
+|    • platform/cache          (cache.Cache / Store)     <── drivers/redis     |
+|    • platform/storage        (storage.Store)           <── drivers/s3        |
+|    • platform/search         (search.Engine / Index)   <── drivers/elastic   |
+|    • platform/observability/health  (health.Checker)                         |
+|    • platform/authz/{decision,policy,vocabulary,constraint}                  |
+|                                                                              |
+|  Core DB & SQL-backed ports (use L0 errors/filter/paging/log):               |
+|    • platform/database/sql     (dxsql.DB, Repo[T], Tx)                       |
+|    • platform/database/migrate (golang-migrate runner)                       |
+|    • platform/events           (events.Bus + SQL outbox) <── drivers/amqp    |
+|    • platform/idempotency      (SQL idempotency store)  ──> database/sql     |
+|    • platform/lease            (SQL distributed lock)   ──> database/sql     |
+|    • platform/schedule         (singleton cron jobs)    ──> database/sql,log |
+|                                                                              |
+|  Security & RPC ports:                                                       |
+|    • platform/security/workload  (+ workload/issuer ──> workload)            |
+|    • platform/grpc               (status codes + ForwardSubject ──> errors,  |
+|                                   security/identity)                         |
++---------------------------------------+--------------------------------------+
+                                        │
+                                        ▼
++------------------------------------------------------------------------------+
+|  L0 · FOUNDATION PRIMITIVES                                                  |
+|  Summary: Shared leaf value types and base utilities imported everywhere     |
+|  (errors, config, paging, filters, response style data, identity, logging).  |
+|  Rule: Go stdlib (+ tiny leaf helpers) only; NEVER imports L1-L3.            |
+|                                                                              |
+|    • platform/errors               (typed domain errors + HTTP/gRPC codes)   |
+|    • platform/config               (Viper loader, Base, Source)              |
+|    • platform/paging               (page/limit/sort params & PaginationInfo) |
+|    • platform/filter               (allowlisted query filters ──> errors)    |
+|    • platform/http/style           (plain / envelope / dx wire-format data)  |
+|    • platform/security/identity    (Subject, Delegation, context helpers)    |
+|    • platform/observability/log    (slog pipeline, correlation, redaction)   |
+|    • platform/observability/metrics (Prometheus HTTP/gRPC/runtime metrics)   |
+|    • platform/profile/dxaccess     (DX role & scope string constants)        |
++------------------------------------------------------------------------------+
+```
+
 ---
 
 ## 2. How `drivers/` connect to `platform/` interfaces
