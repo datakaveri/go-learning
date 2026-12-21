@@ -91,8 +91,18 @@ which operation drifted and why!
 
 ## 2. DX Audit Trail (`platform/audit` + `drivers/amqp`)
 
-Add RabbitMQ (`rabbitmq:3.13-management-alpine`) to `compose.yaml`, opt into `drivers/amqp` in `go.mod`, enable
+Add RabbitMQ (`rabbitmq:3.13-management-alpine`) to `compose.yaml`, opt into `drivers/amqp` via CLI, enable
 `events: rabbitmq` (`exchange: auditing`) in `config.yaml`, and wire `audit.Middleware` once in `cmd/server/main.go`:
+
+```bash
+# From GitHub (dev-next today, or @v1.0.0 once tagged):
+go get github.com/datakaveri/dx-common-go/drivers/amqp@dev-next
+
+# Or against a local dx-common-go checkout (no manual go.mod editing):
+go mod edit -require=github.com/datakaveri/dx-common-go/drivers/amqp@v0.0.0
+go mod edit -replace=github.com/datakaveri/dx-common-go/drivers/amqp=../../../cdpg-claude/dx-common-go/drivers/amqp
+go mod tidy
+```
 
 ```go title="cmd/server/main.go (complete final server)"
 package main

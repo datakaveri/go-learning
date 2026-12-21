@@ -79,19 +79,16 @@ The `minio` container runs the S3-compatible server on port `9000` (and its web 
 ### Step B: Opt into the `drivers/s3` nested module
 
 Because the AWS SDK for S3 is large (~10 MB), `dx-common-go` keeps it in an opt-in nested module (`drivers/s3`). Add it
-to `go.mod`:
+using `go get` (or `go mod edit` for a local checkout):
 
-```go title="go.mod (adding drivers/s3)"
-require (
-    github.com/datakaveri/dx-common-go v0.0.0
-    github.com/datakaveri/dx-common-go/drivers/s3 v0.0.0
-    github.com/google/uuid v1.6.0
-)
+```bash
+# From GitHub (dev-next today, or @v1.0.0 once tagged):
+go get github.com/datakaveri/dx-common-go/drivers/s3@dev-next
 
-replace (
-    github.com/datakaveri/dx-common-go => ../../../cdpg-claude/dx-common-go
-    github.com/datakaveri/dx-common-go/drivers/s3 => ../../../cdpg-claude/dx-common-go/drivers/s3
-)
+# Or against a local dx-common-go checkout (no manual go.mod editing):
+go mod edit -require=github.com/datakaveri/dx-common-go/drivers/s3@v0.0.0
+go mod edit -replace=github.com/datakaveri/dx-common-go/drivers/s3=../../../cdpg-claude/dx-common-go/drivers/s3
+go mod tidy
 ```
 
 ### Step C: Enable `storage: minio` in `config.yaml`

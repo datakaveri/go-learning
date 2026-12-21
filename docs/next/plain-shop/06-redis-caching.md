@@ -85,21 +85,16 @@ docker compose up -d --wait
 ### Step B: Opt into the `drivers/redis` nested module
 
 Just like `drivers/amqp`, the Redis driver lives in its own opt-in Go module so services that do not need Redis never
-pull `go-redis` into their `go.mod`. Add `drivers/redis` to `go.mod`:
+pull `go-redis` into their `go.mod`. Add `drivers/redis` with `go get`:
 
-```go title="go.mod (adding drivers/redis)"
-require (
-    github.com/datakaveri/dx-common-go v0.0.0
-    github.com/datakaveri/dx-common-go/drivers/amqp v0.0.0
-    github.com/datakaveri/dx-common-go/drivers/redis v0.0.0
-    github.com/golang-jwt/jwt/v5 v5.2.2
-)
+```bash
+# From GitHub (dev-next today, or @v1.0.0 once tagged):
+go get github.com/datakaveri/dx-common-go/drivers/redis@dev-next
 
-replace (
-    github.com/datakaveri/dx-common-go => ../../../cdpg-claude/dx-common-go
-    github.com/datakaveri/dx-common-go/drivers/amqp => ../../../cdpg-claude/dx-common-go/drivers/amqp
-    github.com/datakaveri/dx-common-go/drivers/redis => ../../../cdpg-claude/dx-common-go/drivers/redis
-)
+# Or against a local dx-common-go checkout (no manual go.mod editing):
+go mod edit -require=github.com/datakaveri/dx-common-go/drivers/redis@v0.0.0
+go mod edit -replace=github.com/datakaveri/dx-common-go/drivers/redis=../../../cdpg-claude/dx-common-go/drivers/redis
+go mod tidy
 ```
 
 Notice that AWS SDK (`drivers/s3`) and Elasticsearch (`drivers/elastic`) are **still** completely absent from `go.mod`.

@@ -126,20 +126,17 @@ docker compose up -d --wait
 ### Step B: Opt into the `drivers/amqp` nested module
 
 On `dx-common-go` `dev-next`, heavy infrastructure drivers live in **separate opt-in Go modules**
-(`drivers/{amqp,redis,s3,elastic}`). Because Plain Shop only uses RabbitMQ, we add **only** `drivers/amqp` to `go.mod`
+(`drivers/{amqp,redis,s3,elastic}`). Because Plain Shop only uses RabbitMQ, we add **only** `drivers/amqp` via `go get`
 — AWS SDK, Elasticsearch, and Redis still stay completely out of our dependency graph:
 
-```go title="go.mod (adding drivers/amqp)"
-require (
-    github.com/datakaveri/dx-common-go v0.0.0
-    github.com/datakaveri/dx-common-go/drivers/amqp v0.0.0
-    github.com/golang-jwt/jwt/v5 v5.2.2
-)
+```bash
+# From GitHub (dev-next today, or @v1.0.0 once tagged):
+go get github.com/datakaveri/dx-common-go/drivers/amqp@dev-next
 
-replace (
-    github.com/datakaveri/dx-common-go => ../../../cdpg-claude/dx-common-go
-    github.com/datakaveri/dx-common-go/drivers/amqp => ../../../cdpg-claude/dx-common-go/drivers/amqp
-)
+# Or against a local dx-common-go checkout (no manual go.mod editing):
+go mod edit -require=github.com/datakaveri/dx-common-go/drivers/amqp@v0.0.0
+go mod edit -replace=github.com/datakaveri/dx-common-go/drivers/amqp=../../../cdpg-claude/dx-common-go/drivers/amqp
+go mod tidy
 ```
 
 ### Step C: Enable `events: rabbitmq` in `config.yaml`
