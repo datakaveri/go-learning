@@ -7,7 +7,10 @@ description: Understand the real e-commerce business problem that calls for Rabb
 # Why RabbitMQ? Asynchronous Order Events
 
 :::note[Next-gen SDK (`dev-next`)]
-This page teaches `dx-common-go` on `dev-next`. See [Overview](01-overview.md) for current release status.
+This page teaches `dx-common-go` on `dev-next`. See [Overview](01-overview.md) for current release status, or read
+[SDK Architecture](https://datakaveri.github.io/dx-common-go-docs/next/architecture) and
+[ADR-0007 (Nested Driver Modules)](https://datakaveri.github.io/dx-common-go-docs/next/decisions/nested-driver-modules)
+in `dx-common-go-docs` for why `drivers/amqp` lives in its own opt-in Go module.
 :::
 
 Up to this point, Plain Shop only uses PostgreSQL and JWT authentication. So why add a **message broker** (a dedicated

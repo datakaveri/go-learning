@@ -7,7 +7,10 @@ description: Solve read-heavy catalog load with Redis caching via drivers/redis,
 # Why Redis? Caching Hot Product Reads
 
 :::note[Next-gen SDK (`dev-next`)]
-This page teaches `dx-common-go` on `dev-next`. See [Overview](01-overview.md) for current release status.
+This page teaches `dx-common-go` on `dev-next`. See [Overview](01-overview.md) for current release status, or read
+[SDK Architecture](https://datakaveri.github.io/dx-common-go-docs/next/architecture) and
+[The Stack](https://datakaveri.github.io/dx-common-go-docs/next/stack) in `dx-common-go-docs` for how `drivers/redis`
+plugs into `platform/cache.Cache`.
 :::
 
 Just as we waited for a real business problem before introducing RabbitMQ, let's wait for a real problem before

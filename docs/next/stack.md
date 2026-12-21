@@ -18,9 +18,11 @@ SDK picks *which product* provides each kind, from defaults the configuration fi
 
 The first half of this lesson is how to use it. The second half is how it is built, because the Go techniques in it
 (functions stored in structs, values that copy themselves, a generic accessor, `recover`, work started in parallel
-waves) are ones you will use in your own code. For a complete parameter-by-parameter reference of `stack.Profile`,
-`stack.Driver`, `style.Config`, and step-by-step instructions to build and initialize a custom profile from scratch,
-see [Profiles: Complete Parameter Reference and Custom Profile Guide](profiles.md). The reference pages are
+waves) are ones you will use in your own code. For the complete reference of every `stack.Profile`, `stack.Driver`,
+and `style.Config` parameter (plus step-by-step custom profile guides), see
+[Profiles Reference](https://datakaveri.github.io/dx-common-go-docs/next/profiles) and
+[SDK Architecture](https://datakaveri.github.io/dx-common-go-docs/next/architecture) in `dx-common-go-docs`. The
+other reference pages are
 [The stack](https://datakaveri.github.io/dx-common-go-docs/next/stack),
 [Response styles](https://datakaveri.github.io/dx-common-go-docs/next/response-styles) and the
 [Quick start](https://datakaveri.github.io/dx-common-go-docs/next/quickstart) in dx-common-go-docs.

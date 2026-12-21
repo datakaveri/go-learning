@@ -7,7 +7,10 @@ description: Scaffold Plain Shop, run PostgreSQL in Docker, write schema and see
 # Setup, PostgreSQL & Seed Migrations
 
 :::note[Next-gen SDK (`dev-next`)]
-This page teaches `dx-common-go` on `dev-next`. See [Overview](01-overview.md) for current release status.
+This page teaches `dx-common-go` on `dev-next`. See [Overview](01-overview.md) for current release status, or open the
+official [Profiles Reference](https://datakaveri.github.io/dx-common-go-docs/next/profiles) and
+[The Stack](https://datakaveri.github.io/dx-common-go-docs/next/stack) docs in `dx-common-go-docs` to inspect every
+`bootstrap.Spec` and `profile.Plain()` parameter.
 :::
 
 We start small: **only PostgreSQL** and a skeleton Go server. No RabbitMQ and no Keycloak yet — we will add each one

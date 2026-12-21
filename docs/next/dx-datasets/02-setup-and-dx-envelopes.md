@@ -7,7 +7,10 @@ description: Scaffold dx-datasets-go on profile.DX(), seed multi-organisation da
 # Setup, PostgreSQL Seed & DX Envelopes
 
 :::note[Next-gen SDK (`dev-next`)]
-This page teaches `dx-common-go` on `dev-next`. See [Overview](01-overview.md) for current release status.
+This page teaches `dx-common-go` on `dev-next`. See [Overview](01-overview.md) for current release status, or read the
+official [Profiles Reference](https://datakaveri.github.io/dx-common-go-docs/next/profiles) and
+[Response Styles](https://datakaveri.github.io/dx-common-go-docs/next/response-styles) docs in `dx-common-go-docs` for
+every `profile.DX()` and `style.Config` detail.
 :::
 
 We begin with **PostgreSQL only** — no MinIO and no RabbitMQ yet. By the end of this chapter you will have a working DX

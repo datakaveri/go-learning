@@ -98,6 +98,8 @@ Just like Plain Shop, we add each layer only when a real need asks for it:
 
 Every file shown in this tutorial is compiled, linted with `dx lint config` + `dx vet`, and live-verified in this
 repository under `examples/dx-datasets-go/`. Want to understand how `platform/` interfaces and opt-in `drivers/` modules
-connect under the hood first? Read [SDK Architecture](../sdk-architecture.md).
+connect under the hood first? Read
+[SDK Architecture (`dx-common-go-docs`)](https://datakaveri.github.io/dx-common-go-docs/next/architecture) and
+[Profiles Reference (`dx-common-go-docs`)](https://datakaveri.github.io/dx-common-go-docs/next/profiles).
 
 Next: [Part 2 — Setup, PostgreSQL Seed & DX Envelopes](02-setup-and-dx-envelopes.md).

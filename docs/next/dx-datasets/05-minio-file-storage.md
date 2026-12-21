@@ -7,7 +7,9 @@ description: Store dataset sample CSV and JSON files in MinIO/S3 using drivers/s
 # Why Object Storage? MinIO/S3 File Exchange
 
 :::note[Next-gen SDK (`dev-next`)]
-This page teaches `dx-common-go` on `dev-next`. See [Overview](01-overview.md) for current release status.
+This page teaches `dx-common-go` on `dev-next`. See [Overview](01-overview.md) for current release status, or read
+[SDK Architecture](https://datakaveri.github.io/dx-common-go-docs/next/architecture) in `dx-common-go-docs` for the
+step-by-step walkthrough of how `drivers/s3` implements `platform/storage.Store`.
 :::
 
 Now Providers can register and publish dataset metadata — but data consumers want actual **files** (CSV tables,

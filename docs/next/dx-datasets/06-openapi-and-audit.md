@@ -7,7 +7,9 @@ description: Add embedded OpenAPI 3.0 validation, Swagger UI at /docs, AssertNoD
 # OpenAPI Drift Guard & DX Audit Trail
 
 :::note[Next-gen SDK (`dev-next`)]
-This page teaches `dx-common-go` on `dev-next`. See [Overview](01-overview.md) for current release status.
+This page teaches `dx-common-go` on `dev-next`. See [Overview](01-overview.md) for current release status, or read the
+official [OpenAPI Documents & Request Checks](https://datakaveri.github.io/dx-common-go-docs/next/openapi) reference in
+`dx-common-go-docs`.
 :::
 
 Before we ship a Data Exchange service, two platform-wide governance contracts tie your service into the wider DX
