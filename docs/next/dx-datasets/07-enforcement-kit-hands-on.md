@@ -82,8 +82,8 @@ Every DX service generates its `.golangci.yml` from the exact version of `dx-com
 ```bash
 cd examples/dx-datasets-go
 
-# Generate or refresh .golangci.yml from dx-common-go
-GOWORK=off go run github.com/datakaveri/dx-common-go/cmd/dx lint config -print > .golangci.yml
+# Generate or refresh .golangci.yml in place while preserving any ratchet block
+GOWORK=off go run github.com/datakaveri/dx-common-go/cmd/dx lint config
 
 # Verify our current clean service passes all 3 gates
 GOWORK=off go run github.com/datakaveri/dx-common-go/cmd/dx lint config -check

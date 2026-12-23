@@ -37,9 +37,9 @@ other reference pages are
 
 Logging (`log/slog`) and telemetry are always on; they are not kinds and need no switch.
 
-The SDK has two profiles. `plain` is for any JSON API: PostgreSQL and plain JSON responses are on by default, and
-nothing in it knows about the DX platform. `dx` is for DX services: PostgreSQL, the DX login check and the DX
-response envelope are on by default. All 20 DX services use the same `dx` profile; they differ only in what their
+The SDK has two built-in profiles. `plain` is for any JSON API: PostgreSQL and plain JSON responses are on by default,
+and nothing in it knows about the DX platform. `dx` is for DX services: PostgreSQL, the DX login check and the DX
+response envelope are on by default. All 26 DX services use the same `dx` profile; they differ only in what their
 configuration turns on.
 
 ## A whole service
@@ -441,17 +441,18 @@ To find which drivers were heavy, a small program called each driver's `Open` fu
 (The first attempt only wrote `var _ = s3.Open`, and every driver seemed to add nothing: the compiler drops a value
 nobody uses. The program has to really use the function, for example by printing it.)
 
-The fix moved those three drivers into packages of their own, and a service adds the ones it uses:
+The fix moved those four drivers (`drivers/elastic`, `drivers/s3`, `drivers/redis`, `drivers/amqp`) into nested Go
+modules of their own, and a service imports and adds only the ones it uses:
 
 ```go
 Profile: profile.DX().With(s3driver.MinIO),
 ```
 
-The profiles still know the three by name, so `dx stack` lists them as `(opt-in)`, and a `config.yaml` that turns
-one on without the import stops the start-up with the package to import. dx-user-go went back to 55.3 MB, with its
-`go.mod` and `go.sum` unchanged. One step was needed for that last part: the profile package's tests had imported
-the new driver packages, and 40 lines of checksums came back, which is the lesson above again. Those tests moved into
-the driver packages.
+The profiles still know all four by name, so `dx stack` lists them as `(opt-in)`, and a `config.yaml` that turns one on
+without the import stops the start-up with the exact module to import. `dx-user-go` dropped back to 55.3 MB, and core
+`dx-common-go/go.mod` plus `examples/quickstart/go.mod` carry zero AWS, Elasticsearch, Redis, or RabbitMQ dependencies.
+Driver tests live inside their own `drivers/*` modules so test-only imports never pollute a plain service's `go.sum`
+either.
 
 The rule: in Go, **a choice made at run time is paid for at build time**. Whatever a configuration file might switch
 on is compiled into every binary. To make a heavy option truly optional, make it an import.

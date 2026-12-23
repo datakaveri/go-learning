@@ -176,6 +176,40 @@ func TestDXRouterEnforcesEnvelopesRolesAndStrictQuery(t *testing.T) {
 		}
 	})
 
+	t.Run("OpenAPI query validation accepts repeated and CSV category filters and rejects unknown values", func(t *testing.T) {
+		okNext := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusOK)
+		})
+		failNext := func(w http.ResponseWriter, _ *http.Request, err error) {
+			w.WriteHeader(dxerrors.HTTPStatusOf(err))
+		}
+		check := doc.Validator(openapi.Options{ValidateRequests: true}, failNext)(okNext)
+
+		for _, q := range []string{
+			"/dx/v1/datasets?category=mobility",
+			"/dx/v1/datasets?category=mobility&category=weather",
+			"/dx/v1/datasets?category=mobility,weather&status=draft,published",
+		} {
+			rec := httptest.NewRecorder()
+			check.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, q, nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected OpenAPI validator to accept %s, got %d", q, rec.Code)
+			}
+		}
+
+		for _, badQ := range []string{
+			"/dx/v1/datasets?category=invalid",
+			"/dx/v1/datasets?category=mobility,invalid",
+			"/dx/v1/datasets?status=archived",
+		} {
+			rec := httptest.NewRecorder()
+			check.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, badQ, nil))
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("expected OpenAPI validator to reject %s with 400, got %d", badQ, rec.Code)
+			}
+		}
+	})
+
 	t.Run("OpenAPI JSON document is served at /docs/openapi.json", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/docs/openapi.json", nil)
 		rec := httptest.NewRecorder()

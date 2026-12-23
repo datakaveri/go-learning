@@ -261,9 +261,14 @@ func isValidCategory(c string) bool {
 	}
 }
 
+var unsafeFileChars = strings.NewReplacer("\r", "", "\n", "", "\"", "", "\\", "", ";", "", "\x00", "")
+
 func sanitizeFileName(name string) string {
-	// path.Base strips directory traversal segments like "../" before building an S3 key.
-	base := path.Base(strings.TrimSpace(name))
+	// path.Base strips directory traversal segments like "../" before building
+	// an S3 key, and unsafeFileChars removes CR/LF, quotes, and semicolons so
+	// Content-Disposition headers cannot be injected.
+	cleaned := unsafeFileChars.Replace(strings.TrimSpace(name))
+	base := path.Base(cleaned)
 	if base == "" || base == "." || base == "/" {
 		return "sample.csv"
 	}

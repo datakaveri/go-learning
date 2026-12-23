@@ -128,7 +128,7 @@ func main() {
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
-	if err := srv.ListenAndServe(); err != nil {
+	if err := srv.ListenAndServe(); err != nil { //dxvet:allow ownserver local learning mock OIDC issuer; never deployed as a DX service
 		log.Error("devauth stopped", slog.Any("error", err))
 		os.Exit(1)
 	}

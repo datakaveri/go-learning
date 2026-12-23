@@ -57,12 +57,7 @@ type createProductRequest struct {
 }
 
 func (h *Handler) createProduct(ctx context.Context, in createProductRequest) (httpx.Created[Product], error) {
-	p, err := h.svc.CreateProduct(ctx, CreateProductInput{
-		SKU:        in.SKU,
-		Name:       in.Name,
-		PriceCents: in.PriceCents,
-		Stock:      in.Stock,
-	})
+	p, err := h.svc.CreateProduct(ctx, CreateProductInput(in))
 	return httpx.Created[Product]{Value: p}, err
 }
 
@@ -87,8 +82,8 @@ func (h *Handler) placeOrder(ctx context.Context, in placeOrderRequest) (httpx.C
 	order, err := h.svc.PlaceOrder(ctx, PlaceOrderInput{
 		ProductID:     in.ProductID,
 		Quantity:      in.Quantity,
-		CustomerID:    in.Actor.ID,
-		CustomerEmail: in.Actor.Email,
+		CustomerID:    in.ID,
+		CustomerEmail: in.Email,
 	})
 	return httpx.Created[Order]{Value: order}, err
 }
@@ -98,7 +93,7 @@ type authedRequest struct {
 }
 
 func (h *Handler) listOrders(ctx context.Context, in authedRequest) ([]Order, error) {
-	return h.svc.ListOrdersForCustomer(ctx, in.Actor.ID)
+	return h.svc.ListOrdersForCustomer(ctx, in.ID)
 }
 
 type getOrderRequest struct {
@@ -107,5 +102,5 @@ type getOrderRequest struct {
 }
 
 func (h *Handler) getOrder(ctx context.Context, in getOrderRequest) (Order, error) {
-	return h.svc.GetOrderForCustomer(ctx, in.Actor.ID, in.OrderID)
+	return h.svc.GetOrderForCustomer(ctx, in.ID, in.OrderID)
 }

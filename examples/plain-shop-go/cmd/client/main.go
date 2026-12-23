@@ -222,7 +222,7 @@ func fetchToken(hc *http.Client, mode, baseURL, username, password string, roles
 		if err != nil {
 			return "", err
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode != http.StatusOK {
 			b, _ := io.ReadAll(resp.Body)
 			return "", fmt.Errorf("devauth returned %d: %s", resp.StatusCode, b)
@@ -247,7 +247,7 @@ func fetchToken(hc *http.Client, mode, baseURL, username, password string, roles
 		if err != nil {
 			return "", err
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode != http.StatusOK {
 			b, _ := io.ReadAll(resp.Body)
 			return "", fmt.Errorf("keycloak returned %d: %s", resp.StatusCode, b)
@@ -293,7 +293,7 @@ func (c *shopClient) do(method, path, token string, body any) (int, []byte, erro
 	if err != nil {
 		return 0, nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	respBody, err := io.ReadAll(resp.Body)
 	return resp.StatusCode, respBody, err
 }

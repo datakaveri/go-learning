@@ -8,7 +8,7 @@ info:
     strict list contracts, MinIO/S3 file exchange, OpenAPI drift checking, and
     DX audit records.
 servers:
-  - url: http://localhost:8082
+  - url: /
 
 paths:
   /dx/v1/datasets:
@@ -32,13 +32,17 @@ paths:
         - name: status
           in: query
           schema:
-            type: string
-            enum: [draft, published]
+            type: array
+            items:
+              type: string
+              pattern: '^(draft|published)(,(draft|published))*$'
         - name: category
           in: query
           schema:
-            type: string
-            enum: [mobility, environment, energy, weather]
+            type: array
+            items:
+              type: string
+              pattern: '^(mobility|environment|energy|weather)(,(mobility|environment|energy|weather))*$'
         - name: search
           in: query
           schema: {type: string, maxLength: 120}

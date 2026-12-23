@@ -16,6 +16,7 @@ import (
 	dxerrors "github.com/datakaveri/dx-common-go/platform/errors"
 	"github.com/datakaveri/dx-common-go/platform/events"
 	httpx "github.com/datakaveri/dx-common-go/platform/http"
+	"github.com/datakaveri/dx-common-go/platform/http/middleware"
 	"github.com/datakaveri/dx-common-go/platform/http/style"
 	"github.com/datakaveri/dx-common-go/platform/security/identity"
 
@@ -160,6 +161,39 @@ func TestRoutesEnforceAuthAndAdminRole(t *testing.T) {
 
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+		}
+	})
+	t.Run("real OIDC middleware 401 renders as RFC 9457 without urn:dx leak", func(t *testing.T) {
+		oidcAuth := middleware.Resolve(middleware.AuthConfig{
+			JWT: middleware.JWTConfig{
+				Enabled:  true,
+				JwksURL:  "http://127.0.0.1:1/certs",
+				Issuer:   "https://idp.example/realms/shop",
+				Audience: "plain-shop",
+			},
+		})
+		oidcRouter := httpx.NewRouter(
+			httpx.RouterSpec{
+				Base:  "/api",
+				Style: plainStyle,
+				Auth:  httpx.AuthSpec{Authenticate: oidcAuth},
+			},
+			h.Routes()...,
+		)
+		req := httptest.NewRequest(http.MethodPost, "/api/orders", bytes.NewBufferString(`{"productId":"prod-keyboard","quantity":1}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		oidcRouter.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected 401, got %d: %s", rec.Code, rec.Body.String())
+		}
+		var problem map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &problem); err != nil {
+			t.Fatalf("expected JSON problem body, got %q: %v", rec.Body.String(), err)
+		}
+		if problem["type"] != "about:blank" || problem["code"] != "ERR_UNAUTHORIZED" {
+			t.Fatalf("expected RFC 9457 about:blank + ERR_UNAUTHORIZED, got %v", problem)
 		}
 	})
 }

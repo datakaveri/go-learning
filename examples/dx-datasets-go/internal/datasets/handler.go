@@ -152,7 +152,7 @@ func (h *Handler) downloadFile(ctx context.Context, in getRequest) (httpx.Respon
 	}
 	audit.SetAction(ctx, "DOWNLOAD_DATASET_FILE")
 	return httpx.ResponseFunc(func(w http.ResponseWriter, r *http.Request) error {
-		w.Header().Set("Content-Disposition", "attachment; filename=\""+fileName+"\"")
+		w.Header().Set("Content-Disposition", "attachment; filename=\""+sanitizeFileName(fileName)+"\"")
 		return httpx.Blob(obj.ContentType, obj.Size, reader).Write(w, r)
 	}), nil
 }
