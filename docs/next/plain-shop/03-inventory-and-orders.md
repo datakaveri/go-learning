@@ -655,9 +655,31 @@ func (h *Handler) getProduct(ctx context.Context, in byIDRequest) (Product, erro
 - **`httpx.None`** tells `httpx.Handle` that `listProducts` takes no request body or path parameters, while
   ``ID string `path:"id"` `` automatically extracts `{id}` from the URL path into `in.ID`.
 
-Update `Wire` in `cmd/server/main.go` to construct `Service` and pass `handler.Routes()...` to `httpx.NewRouter`:
+Next, import your new `internal/shop` package in `cmd/server/main.go` and wire it inside `Wire`.
 
-```go title="cmd/server/main.go (Wire excerpt)"
+Here **`shop` is not a variable** — it is the **Go package name** declared by `package shop` at the top of
+`internal/shop/models.go`, `service.go`, and `handler.go`. In Go, you import a local package using
+`<module-path-from-go.mod>/<folder-path>`, so if your `go.mod` starts with `module github.com/datakaveri/plain-shop-go`,
+add `"github.com/datakaveri/plain-shop-go/internal/shop"` to the `import` block in `cmd/server/main.go` (if you used a
+different module name in `go mod init`, substitute your own module path):
+
+```go title="cmd/server/main.go (import + Wire excerpt)"
+import (
+    "context"
+    "net/http"
+
+    "github.com/datakaveri/dx-common-go/platform/bootstrap"
+    "github.com/datakaveri/dx-common-go/platform/config"
+    httpx "github.com/datakaveri/dx-common-go/platform/http"
+    "github.com/datakaveri/dx-common-go/platform/observability/metrics"
+    "github.com/datakaveri/dx-common-go/platform/profile"
+
+    plainshop "github.com/datakaveri/plain-shop-go"
+    "github.com/datakaveri/plain-shop-go/internal/shop" // provides the `shop` package
+)
+
+// ...
+
 Wire: func(_ context.Context, app *bootstrap.App[Config]) (http.Handler, error) {
     svc := shop.NewService(app.Database(), app.Transactions(), app.Logger)
     handler := shop.NewHandler(svc)
