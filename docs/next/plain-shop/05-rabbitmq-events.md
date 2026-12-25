@@ -130,20 +130,32 @@ On `dx-common-go` `dev-next`, heavy infrastructure drivers live in **separate op
 — AWS SDK, Elasticsearch, and Redis still stay completely out of our dependency graph:
 
 ```bash
-# From GitHub (dev-next today, or @v1.0.0 once tagged):
+# Pull drivers/amqp from GitHub (dev-next today, or @v1.0.0 once tagged):
 go get github.com/datakaveri/dx-common-go/drivers/amqp@dev-next
+```
 
-# Or against a local dx-common-go checkout (no manual go.mod editing):
+<details>
+<summary>Optional side note: working offline against a local <code>dx-common-go</code> checkout</summary>
+
+Even if core `dx-common-go` uses a local `replace`, `go get` above works fine whenever `drivers/amqp` has no
+unreleased local changes. If you are offline or developing against local edits inside `drivers/amqp`, point it at your
+local checkout instead:
+
+```bash
 go mod edit -require=github.com/datakaveri/dx-common-go/drivers/amqp@v0.0.0
 go mod edit -replace=github.com/datakaveri/dx-common-go/drivers/amqp=../../../cdpg-claude/dx-common-go/drivers/amqp
 go mod tidy
 ```
 
+</details>
+
 ### Step C: Enable `events: rabbitmq` in `config.yaml`
+
+Keep your existing `identity:` setting from Part 4 and add `events: rabbitmq` plus the `rabbitmq:` block:
 
 ```yaml title="config.yaml (enabling RabbitMQ)"
 stack:
-  identity: oidc
+  identity: keycloak # (or oidc if you are still using cmd/devauth)
   events: rabbitmq
 
 rabbitmq:

@@ -67,9 +67,32 @@ func (h *Handler) Routes() []httpx.RouteSet {
 }
 ```
 
-Now look at how a protected handler reads the verified caller. Embed **`httpx.Actor`** in the request struct:
+Now add the admin handlers (`createProduct`, `restockProduct`) and the customer order handlers to
+`internal/shop/handler.go`. Notice how protected handlers that need the caller's identity embed **`httpx.Actor`** in
+their request struct (which wraps `identity.Subject`, promoting `ID` and `Email` onto `in.Actor`):
 
-```go title="internal/shop/handler.go (protected handlers)"
+```go title="internal/shop/handler.go (admin & protected handlers)"
+type createProductRequest struct {
+    SKU        string `json:"sku"`
+    Name       string `json:"name"`
+    PriceCents int    `json:"priceCents"`
+    Stock      int    `json:"stock"`
+}
+
+func (h *Handler) createProduct(ctx context.Context, in createProductRequest) (httpx.Created[Product], error) {
+    p, err := h.svc.CreateProduct(ctx, CreateProductInput(in))
+    return httpx.Created[Product]{Value: p}, err
+}
+
+type restockRequest struct {
+    ID    string `path:"id"`
+    Delta int    `json:"delta"`
+}
+
+func (h *Handler) restockProduct(ctx context.Context, in restockRequest) (Product, error) {
+    return h.svc.Restock(ctx, in.ID, in.Delta)
+}
+
 // placeOrderRequest embeds httpx.Actor so the SDK binds the verified JWT caller
 // into in.Actor.ID and in.Actor.Email before the handler runs.
 type placeOrderRequest struct {
@@ -119,13 +142,171 @@ Notice three huge security wins the SDK gives you automatically:
 ## 3. Start locally with a tiny RS256 / JWKS token issuer
 
 Before spinning up a full Keycloak server, it helps to **see** RS256 signing and JWKS verification in action with zero
-heavy containers. The reference project includes a small ~110-line local helper at `cmd/devauth/main.go` that:
+heavy containers. Create a small local helper at `cmd/devauth/main.go` that:
 
 1. generates a fresh 2048-bit RSA key pair in memory on start-up;
 2. serves the public key at `GET /.well-known/jwks.json`;
 3. mints signed RS256 JWTs on `POST /token` with the exact same `realm_access.roles` claim shape Keycloak emits.
 
-Add `stack.identity: oidc` and the `oidc:` block to `config.yaml`:
+<details>
+<summary>Create <code>cmd/devauth/main.go</code> (local RS256 / JWKS issuer)</summary>
+
+```go title="cmd/devauth/main.go"
+// Command devauth is a tiny local OpenID Connect (RS256 + JWKS) token issuer
+// for learning and local development.
+//
+// Never use this in production — swap stack.identity to "keycloak" in
+// config.yaml when connecting to Keycloak.
+package main
+
+import (
+    "crypto/rand"
+    "crypto/rsa"
+    "encoding/base64"
+    "encoding/json"
+    "flag"
+    "log/slog"
+    "math/big"
+    "net/http"
+    "os"
+    "time"
+
+    "github.com/golang-jwt/jwt/v5"
+)
+
+const keyID = "dev-key-1"
+
+type tokenRequest struct {
+    Sub   string   `json:"sub"`
+    Email string   `json:"email"`
+    Name  string   `json:"name"`
+    Roles []string `json:"roles"`
+}
+
+type tokenResponse struct {
+    AccessToken string `json:"access_token"`
+    TokenType   string `json:"token_type"`
+    ExpiresIn   int    `json:"expires_in"`
+}
+
+func main() {
+    addr := flag.String("addr", ":8090", "listen address")
+    issuer := flag.String("issuer", "http://localhost:8090", "iss claim for minted JWTs")
+    audience := flag.String("audience", "shop-api", "aud claim for minted JWTs")
+    flag.Parse()
+
+    log := slog.New(slog.NewTextHandler(os.Stdout, nil))
+
+    // Generate an ephemeral 2048-bit RSA key pair in memory on start-up.
+    privKey, err := rsa.GenerateKey(rand.Reader, 2048)
+    if err != nil {
+        log.Error("failed to generate RSA key", slog.Any("error", err))
+        os.Exit(1)
+    }
+
+    jwksBody, err := marshalJWKS(&privKey.PublicKey, keyID)
+    if err != nil {
+        log.Error("failed to encode JWKS", slog.Any("error", err))
+        os.Exit(1)
+    }
+
+    mux := http.NewServeMux()
+
+    // Standard JWKS endpoint fetched by dx-common-go's oidc/keycloak driver.
+    mux.HandleFunc("GET /.well-known/jwks.json", func(w http.ResponseWriter, _ *http.Request) {
+        w.Header().Set("Content-Type", "application/json")
+        _, _ = w.Write(jwksBody)
+    })
+
+    // Simple token mint endpoint for local CLI testing.
+    mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
+        var req tokenRequest
+        if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+            http.Error(w, "invalid JSON body", http.StatusBadRequest)
+            return
+        }
+        if req.Sub == "" {
+            req.Sub = "user-alice"
+        }
+        if req.Email == "" {
+            req.Email = "alice@example.com"
+        }
+        if req.Name == "" {
+            req.Name = "Alice Shopper"
+        }
+        if len(req.Roles) == 0 {
+            req.Roles = []string{"customer"}
+        }
+
+        now := time.Now().UTC()
+        // Mirror Keycloak's realm_access.roles claim shape so the server sees
+        // identical claims whether tokens come from devauth or Keycloak.
+        claims := jwt.MapClaims{
+            "sub":   req.Sub,
+            "iss":   *issuer,
+            "aud":   *audience,
+            "iat":   now.Unix(),
+            "nbf":   now.Unix(),
+            "exp":   now.Add(time.Hour).Unix(),
+            "email": req.Email,
+            "name":  req.Name,
+            "realm_access": map[string]any{
+                "roles": req.Roles,
+            },
+        }
+
+        tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+        tok.Header["kid"] = keyID
+        signed, err := tok.SignedString(privKey)
+        if err != nil {
+            http.Error(w, "failed to sign token", http.StatusInternalServerError)
+            return
+        }
+
+        w.Header().Set("Content-Type", "application/json")
+        _ = json.NewEncoder(w).Encode(tokenResponse{
+            AccessToken: signed,
+            TokenType:   "Bearer",
+            ExpiresIn:   3600,
+        })
+    })
+
+    log.Info("devauth listening",
+        slog.String("addr", *addr),
+        slog.String("jwks_url", *issuer+"/.well-known/jwks.json"),
+    )
+    srv := &http.Server{
+        Addr:              *addr,
+        Handler:           mux,
+        ReadHeaderTimeout: 5 * time.Second,
+    }
+    if err := srv.ListenAndServe(); err != nil {
+        log.Error("devauth stopped", slog.Any("error", err))
+        os.Exit(1)
+    }
+}
+
+func marshalJWKS(pub *rsa.PublicKey, kid string) ([]byte, error) {
+    return json.Marshal(map[string]any{
+        "keys": []map[string]any{
+            {
+                "kty": "RSA",
+                "use": "sig",
+                "alg": "RS256",
+                "kid": kid,
+                "n":   base64.RawURLEncoding.EncodeToString(pub.N.Bytes()),
+                "e":   base64.RawURLEncoding.EncodeToString(big.NewInt(int64(pub.E)).Bytes()),
+            },
+        },
+    })
+}
+```
+
+</details>
+
+`cmd/devauth` shares your root `go.mod` (no second `go.mod` needed). Run `go mod tidy` from the project root once so
+Go downloads `github.com/golang-jwt/jwt/v5` (used only by `cmd/devauth`), then add `stack.identity: oidc` and the
+`oidc:` block to `config.yaml`:
 
 ```yaml title="config.yaml (adding JWT authentication)"
 stack:
@@ -216,6 +397,85 @@ and sets up:
   be replayed against Plain Shop!)
 - **Demo users:** `alice` (`customer` role) and `storeadmin` (`admin` + `customer` roles)
 
+<details>
+<summary>Create <code>keycloak/realm-shop.json</code></summary>
+
+```json title="keycloak/realm-shop.json"
+{
+    "realm": "shop",
+    "enabled": true,
+    "roles": {
+        "realm": [
+            {
+                "name": "customer",
+                "description": "Shopper who can place and view their own orders"
+            },
+            {
+                "name": "admin",
+                "description": "Store manager who can add products and restock inventory"
+            }
+        ]
+    },
+    "clients": [
+        {
+            "clientId": "shop-client",
+            "enabled": true,
+            "publicClient": true,
+            "directAccessGrantsEnabled": true,
+            "protocol": "openid-connect",
+            "protocolMappers": [
+                {
+                    "name": "shop-api-audience",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": "shop-api",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
+                }
+            ]
+        }
+    ],
+    "users": [
+        {
+            "username": "alice",
+            "email": "alice@example.com",
+            "firstName": "Alice",
+            "lastName": "Shopper",
+            "enabled": true,
+            "emailVerified": true,
+            "credentials": [
+                {
+                    "type": "password",
+                    "value": "alice-local-pass",
+                    "temporary": false
+                }
+            ],
+            "realmRoles": ["customer"]
+        },
+        {
+            "username": "storeadmin",
+            "email": "admin@example.com",
+            "firstName": "Store",
+            "lastName": "Admin",
+            "enabled": true,
+            "emailVerified": true,
+            "credentials": [
+                {
+                    "type": "password",
+                    "value": "admin-local-pass",
+                    "temporary": false
+                }
+            ],
+            "realmRoles": ["admin", "customer"]
+        }
+    ]
+}
+```
+
+</details>
+
 ### Step C: Switch `config.yaml` to Keycloak
 
 Change five lines in `config.yaml` (or override them with environment variables):
@@ -245,6 +505,47 @@ go run ./cmd/server
 **Zero lines of Go code changed.** Because your handlers only see `httpx.Actor` (`identity.Subject`) and the router
 delegates verification to the `stack.Identity` driver, moving from a local JWKS server to Keycloak — or from Keycloak
 to Auth0 or Entra ID — is purely a configuration change.
+
+### Step D: Fetch a real Keycloak token and test the API
+
+Now verify the exact same endpoints using real tokens issued by Keycloak (no `cmd/devauth` needed):
+
+```bash
+# 1. Fetch a customer token for Alice from Keycloak
+ALICE_JWT=$(curl -s -X POST http://localhost:8081/realms/shop/protocol/openid-connect/token \
+    -H "Content-Type: application/x-www-form-urlencoded" \
+    -d "client_id=shop-client" \
+    -d "grant_type=password" \
+    -d "username=alice" \
+    -d "password=alice-local-pass" \
+    | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+
+# 2. Alice places an order -> 201 Created
+curl -i -X POST http://localhost:8080/api/orders \
+    -H "Authorization: Bearer $ALICE_JWT" \
+    -H "Content-Type: application/json" \
+    -d '{"productId":"prod-keyboard","quantity":1}'
+
+# 3. Alice tries to restock -> 403 Forbidden (lacks "admin" role)
+curl -i -X PATCH http://localhost:8080/api/products/prod-keyboard/stock \
+    -H "Authorization: Bearer $ALICE_JWT" \
+    -H "Content-Type: application/json" \
+    -d '{"delta":5}'
+
+# 4. Fetch an admin token for storeadmin and restock -> 200 OK
+ADMIN_JWT=$(curl -s -X POST http://localhost:8081/realms/shop/protocol/openid-connect/token \
+    -H "Content-Type: application/x-www-form-urlencoded" \
+    -d "client_id=shop-client" \
+    -d "grant_type=password" \
+    -d "username=storeadmin" \
+    -d "password=admin-local-pass" \
+    | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+
+curl -i -X PATCH http://localhost:8080/api/products/prod-keyboard/stock \
+    -H "Authorization: Bearer $ADMIN_JWT" \
+    -H "Content-Type: application/json" \
+    -d '{"delta":5}'
+```
 
 Next: our shop can browse products, authenticate users, and take orders safely. Now let's see what breaks when an order
 triggers follow-up work, and why we add RabbitMQ in [Part 5 — Why RabbitMQ? Asynchronous Order Events](05-rabbitmq-events.md).

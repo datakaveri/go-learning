@@ -88,22 +88,34 @@ Just like `drivers/amqp`, the Redis driver lives in its own opt-in Go module so 
 pull `go-redis` into their `go.mod`. Add `drivers/redis` with `go get`:
 
 ```bash
-# From GitHub (dev-next today, or @v1.0.0 once tagged):
+# Pull drivers/redis from GitHub (dev-next today, or @v1.0.0 once tagged):
 go get github.com/datakaveri/dx-common-go/drivers/redis@dev-next
+```
 
-# Or against a local dx-common-go checkout (no manual go.mod editing):
+<details>
+<summary>Optional side note: working offline against a local <code>dx-common-go</code> checkout</summary>
+
+Even if core `dx-common-go` uses a local `replace`, `go get` above works fine whenever `drivers/redis` has no
+unreleased local changes. If you are offline or developing against local edits inside `drivers/redis`, point it at your
+local checkout instead:
+
+```bash
 go mod edit -require=github.com/datakaveri/dx-common-go/drivers/redis@v0.0.0
 go mod edit -replace=github.com/datakaveri/dx-common-go/drivers/redis=../../../cdpg-claude/dx-common-go/drivers/redis
 go mod tidy
 ```
 
+</details>
+
 Notice that AWS SDK (`drivers/s3`) and Elasticsearch (`drivers/elastic`) are **still** completely absent from `go.mod`.
 
 ### Step C: Enable `cache: redis` in `config.yaml`
 
+Keep your existing `identity:` and `events:` settings and add `cache: redis` plus the `redis:` block:
+
 ```yaml title="config.yaml (enabling Redis)"
 stack:
-  identity: oidc
+  identity: keycloak # (or oidc if you are still using cmd/devauth)
   events: rabbitmq
   cache: redis
 
